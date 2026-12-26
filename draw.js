@@ -1,4 +1,6 @@
-// Shared canvas drawing. The stage is always 1600 x 900 units; `view` holds the visible edges, which can be wider or taller.
+import { drawMenu } from './world.js';
+
+// Shared drawing for the flat layer on top of the 3D world: scores, text and markers. The stage is always 1600 x 900 units; `view` holds the visible edges, which can be wider or taller.
 export const W = 1600, H = 900;
 export const COLORS = ['#ffc53d', '#ff6f59'], INK = '#10243e', SKIN = ['#f0c39c', '#c98d63'], HAIR = ['#6b3f23', '#241a16'];
 const FONT = 'ui-rounded, system-ui, sans-serif';
@@ -9,12 +11,13 @@ export function drawStage(canvas, now, shake, game) {
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   const scale = Math.min(w / W, h / H), ox = (w - W * scale) / 2, oy = (h - H * scale) / 2;
   const x = canvas.getContext('2d');
-  x.setTransform(scale, 0, 0, scale, ox + Math.sin(now * 90) * shake * 7 * scale, oy);
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.clearRect(0, 0, w, h);
+  x.setTransform(scale, 0, 0, scale, ox, oy);
+  canvas.parentElement.style.translate = shake ? `${Math.sin(now * 90) * shake * 7}px 0` : '';
   const view = { L: -ox / scale - 10, R: W + ox / scale + 10, T: -oy / scale, B: H + oy / scale };
-  if (game) return game.draw(x, now, view);
-  scenery(x, view);
-  buddy(x, { x: 265, y: 822, side: 0, facing: 1, now });
-  buddy(x, { x: 1335, y: 822, side: 1, facing: -1, now });
+  if (game) game.draw(x, now, view);
+  else drawMenu(now);
 }
 
 // Split screen: calls paint(side, halfView) for each half, with x = 0 at the middle of that half.

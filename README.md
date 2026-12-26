@@ -18,10 +18,18 @@ Plain JavaScript, with no build step.
 - `screen.js` is the computer: the lobby, phone connections, and the loop that runs whichever game is picked.
 - `phone.js` is the iPhone. `motion.js` turns how it is held into a hand direction and flicks.
 - `<game>-rules.js` holds a game's rules and `<game>.js` draws and plays it. [GAMES.md](GAMES.md) explains how to add one.
+- `world.js` is the 3D stage. The models are made in Blender by the scripts in `models/`, and drawn with [three.js](https://threejs.org).
 
 Phones connect straight to the computer with [PeerJS](https://peerjs.com), which uses its free public server to introduce them.
 
 Working on it with others? Start with [HANDOFF.md](HANDOFF.md).
+
+## Change a model
+
+Edit its script in `models/`, then run it with Blender's Python to rebuild the `.glb`:
+
+    pip install bpy
+    python models/pong.py
 
 ## Test
 

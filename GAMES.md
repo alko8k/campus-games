@@ -37,10 +37,37 @@ and one test, `<id>-test.mjs`, run with `node <id>-test.mjs`, using `node:assert
   never every frame.
 - `sound(freq, volume 0-0.4, seconds)`: a short blip. `shake()`: a small screen shake, for big hits.
 
-Drawing helpers in `draw.js` (read it): `scenery`, `split`, `buddy`, `scoreboard`, `fir`, `text`, `COLORS`, `INK`. Side 0 is
-always yellow on the left and side 1 is coral on the right. `scoreboard` uses y 34 to 118. Match pong's flat, friendly look:
-solid shapes, thick ink or white outlines, no gradients or emoji. Every live phone movement should visibly move something
-on screen, because that is the whole point.
+## Drawing
+
+Everything in the world is real 3D: models made in Blender, drawn by `world.js` with three.js. A flat canvas sits on top
+for scores, labels and timing rings only. Look at `pong.js`, `models/pong.py` and `world.js` before you start.
+
+**Models.** Write `models/<id>.py` using the helpers in `models/kit.py` (`ball`, `box`, `cyl`, `lathe`, `tube`, `slab`, `cut`,
+`join`, `group`, `mat`), and run it with Blender's Python to make `models/<id>.glb`. Real metres, Z up, facing -Y. In the game
+that is Y up, facing +Z, so Blender (x, y, z) becomes (x, z, -y). Give each thing the game uses its own top-level name, with
+its origin where it should turn or sit: held items start at the hand and go straight up. Build chunky, rounded toy shapes with
+real detail (bevels, seams, stripes, trims), solid colours and no textures. Keep a file under about 500 KB and 25,000 triangles.
+
+**World.** In `create`, build one scene and reuse it. Never create geometry, materials or objects in `draw`.
+
+- `newScene({ top, low, sun, focus, reach })`: sky, sunlight and shadows. `reach` is the metres around `focus` that get shadows.
+- `bay(scene, { deck, sea, turn, firs })`: sea, mountains (towards -Z), clouds, firs on islands, and a 12 x 9 m deck at height 0.
+- `person(side)`: the player, 1.7 m tall, facing +Z. `stand(now)` resets the pose, so call it first each frame, then move or turn
+  `head`, `body`, `left`, `right` (the main hand), `footL` and `footR`. Their hands float, with no arms. `face('smile' or 'ouch')`.
+  Add held items to `right`.
+- `point(hand, table.hands[side])`: turns a hand, and what it holds, to match the player's real phone.
+- `model(file, part)`, `paint(object, materialName, color)`.
+- `camera(fov, from, to)`, then `render(scene, [cam], now)`, or `render(scene, [cam0, cam1], now)` for split screen: side 0 on the
+  left, side 1 on the right, each half as wide as it is tall minus a ninth (8:9). Set `object.userData.only = 0` or `1` to show something in one half only.
+  Two people facing each other are simply two people in one scene with a camera behind or inside each.
+- `toStage([x, y, z], cam, half)`: where a 3D point lands on the flat 1600 x 900 stage, plus pixels per metre there. Call it after `render`.
+
+**Flat layer.** `draw(x, now, view)` moves the models, calls `render`, then draws on `x`: `scoreboard` (y 34 to 118) and `text` from
+`draw.js`. In split screen draw an ink divider 8 wide at x 800. Keep this layer light. Do not draw scenery, people or objects on it.
+
+Side 0 is always yellow and on the left, side 1 coral and on the right (`COLORS`). Every live phone movement should visibly move
+something, because that is the whole point. Frame the action large: people and props should fill the screen, with sky and
+mountains visible above. Add life: anticipation, follow-through, squash, faces that react, small camera pushes on big moments.
 
 Wording: plain, friendly, sentence case. Never use the words UBC, Thunderbirds, Wii or Nintendo, or any logo.
 

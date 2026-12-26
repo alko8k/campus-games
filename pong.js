@@ -1,11 +1,12 @@
 import { newGame, swing, tick, restartPoint, receiver, height, BOUNCE } from './pong-rules.js';
-import { scenery, buddy, scoreboard, INK } from './draw.js';
+import { scoreboard } from './draw.js';
+import { newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
 
 export const TITLE = 'Ping pong';
 export const HOW = 'Swing when the ring closes on you. First to 7, win by 2.';
 export const PRESS = true; // in touch mode, swing on press rather than release
 
-const TABLE = 640, NET = 800, REACH = [385, 1215];
+const TOP = 0.76, REACH = [-1.5, 1.5]; // table height, and where each player meets the ball, in metres
 
 export function create(table) {
   const { isCpu, nameOf, say, hands } = table, g = newGame(), swungAt = [-9, -9];
@@ -40,31 +41,38 @@ export function create(table) {
     }
   }
 
-  function ball(x, now) {
-    let bx = REACH[g.server], by = 525 - Math.abs(Math.sin(now * 3)) * 34, p = 0;
-    if (g.ball) {
-      const { from, t0, T, out } = g.ball, a = REACH[from], b = REACH[1 - from];
-      p = (now - t0) / T;
-      bx = a + (b - a) * p;
-      by = TABLE - height(p, out) * 230;
-      if (!out && p < 1.05) {
-        // The ring closes on the player at the moment they should swing.
-        const left = Math.max(0, 1 - p);
-        x.strokeStyle = left < 0.12 ? '#fff' : 'rgb(255 255 255 / .65)';
-        x.lineWidth = left < 0.12 ? 10 : 6;
-        x.beginPath(); x.arc(REACH[receiver(g)], TABLE - 115, 26 + left * 130, 0, 7); x.stroke();
-      }
-      for (let i = 4; i > 0; i--) {
-        const q = p - i * 0.022;
-        if (q < 0) continue;
-        x.fillStyle = `rgb(255 255 255 / ${0.4 - i * 0.08})`;
-        x.beginPath(); x.arc(a + (b - a) * q, TABLE - height(q, out) * 230, 17 - i * 2, 0, 7); x.fill();
-      }
-      if (bx > 395 && bx < 1205) { x.fillStyle = 'rgb(16 36 62 / .3)'; x.beginPath(); x.ellipse(bx, TABLE + 14, 18, 6, 0, 0, 7); x.fill(); }
-    }
-    if (g.phase === 'point' && p > 1.6) return;
-    x.fillStyle = '#fff'; x.beginPath(); x.arc(bx, by, 17, 0, 7); x.fill();
-    x.strokeStyle = INK; x.lineWidth = 3; x.stroke();
+  const scene = newScene({ focus: [0, 0.8, 0], reach: 3.2 }), cam = camera(29, [0, 1.72, 6.4], [0, 1.2, 0]);
+  const people = [0, 1].map(person), ball = model('pong', 'Ball');
+  const trail = [1, 2, 3, 4, 5].map(i => {
+    const t = model('pong', 'Ball');
+    t.traverse(o => { o.castShadow = false; if (o.isMesh) o.material = Object.assign(o.material.clone(), { transparent: true, opacity: 0.4 - i * 0.065 }); });
+    t.scale.setScalar(1 - i * 0.12);
+    return t;
+  });
+  bay(scene);
+  people.forEach((p, s) => {
+    p.root.position.set(s ? 2.02 : -2.02, 0, 0.12);
+    p.root.rotation.y = s ? -1.25 : 1.25; // turned a little towards the camera so faces show
+    const paddle = model('pong', 'Paddle');
+    paint(paddle, 'Back', '#d63a32');
+    p.right.add(paddle);
+  });
+  scene.add(model('pong', 'Table'), ball, ...trail, ...people.map(p => p.root));
+
+  function pose(p, s, now) {
+    const arc = Math.sin(Math.min(1, Math.max(0, (now - swungAt[s]) / 0.32)) * Math.PI);
+    p.stand(now);
+    p.body.rotation.y = p.head.rotation.y = -arc * 0.35;
+    p.head.rotation.x = 0.08;
+    p.right.position.set(-0.30 + arc * 0.22, 0.86 + arc * 0.14, 0.30 + arc * 0.24);
+    p.left.position.set(0.34, 0.74, 0.14 - arc * 0.1);
+    const [r, u, f] = hands[s];
+    point(p.right, [r - arc * 1.1, u + 0.25, f + arc * 0.5]); // follows the real hand, plus a clear follow-through
+  }
+
+  function flight(p) {
+    const { from, out } = g.ball, a = REACH[from], b = REACH[1 - from];
+    return [a + (b - a) * p, TOP + 0.045 + height(p, out) * 0.62, 0.12 * (from ? 1 - p : p)];
   }
 
   return {
@@ -84,31 +92,21 @@ export function create(table) {
       }
     },
     result: () => (g.winner === null ? null : { winner: g.winner, text: `${Math.max(...g.score)} to ${Math.min(...g.score)}` }),
-    draw(x, now, view) {
-      scenery(x, view);
-      for (const s of [0, 1]) {
-        const arc = Math.sin(Math.min(1, Math.max(0, (now - swungAt[s]) / 0.32)) * Math.PI);
-        // The paddle tips with the player's real hand. Players look sideways, so "forward" on the phone is towards the net.
-        const [right, up, ahead] = hands[s], tilt = Math.atan2(ahead + (s ? -right : right), up + 0.6);
-        buddy(x, {
-          x: s ? 1335 : 265, y: 822, side: s, facing: s ? -1 : 1, now, hand: [74 + arc * 48, -242 - arc * 52],
-          hold(c) {
-            c.rotate(Math.max(-1.2, Math.min(1.5, tilt)) * (1 - arc) + arc * -0.7);
-            c.fillStyle = '#8a5a34'; c.beginPath(); c.roundRect(-8, -36, 16, 44, 6); c.fill();
-            c.fillStyle = '#c2342d'; c.beginPath(); c.ellipse(0, -72, 38, 44, 0, 0, 7); c.fill();
-            c.strokeStyle = '#fff'; c.lineWidth = 4; c.stroke();
-          },
-        });
+    draw(x, now) {
+      people.forEach((p, s) => pose(p, s, now));
+      const p = g.ball ? (now - g.ball.t0) / g.ball.T : 0;
+      trail.forEach((t, i) => { const q = p - (i + 1) * 0.025; t.visible = !!g.ball && q > 0 && p < 1.6; if (t.visible) t.position.set(...flight(q)); });
+      ball.visible = p < 1.6;
+      if (g.ball) ball.position.set(...flight(p));
+      else ball.position.set(REACH[g.server] * 0.98, TOP + 0.3 + Math.abs(Math.sin(now * 3)) * 0.14, 0.1);
+      render(scene, [cam], now);
+      if (g.ball && !g.ball.out && p < 1.05) {
+        // The ring closes on the player at the moment they should swing.
+        const left = Math.max(0, 1 - p), [cx, cy, m] = toStage(flight(1), cam);
+        x.strokeStyle = left < 0.12 ? '#fff' : 'rgb(255 255 255 / .75)';
+        x.lineWidth = left < 0.12 ? 11 : 6;
+        x.beginPath(); x.arc(cx, cy, (0.12 + left * 0.6) * m, 0, 7); x.stroke();
       }
-      x.fillStyle = 'rgb(16 36 62 / .22)'; x.beginPath(); x.ellipse(NET, 832, 400, 20, 0, 0, 7); x.fill();
-      x.fillStyle = '#33475f'; for (const l of [500, 1076]) x.fillRect(l, 690, 24, 140);
-      x.fillStyle = '#1f6f8b'; x.beginPath(); x.moveTo(450, 612); x.lineTo(1150, 612); x.lineTo(1205, 690); x.lineTo(395, 690); x.closePath(); x.fill();
-      x.strokeStyle = '#fff'; x.lineWidth = 5; x.stroke();
-      x.beginPath(); x.moveTo(424, 649); x.lineTo(1176, 649); x.lineWidth = 3; x.stroke();
-      x.fillStyle = '#154f64'; x.fillRect(395, 692, 810, 16);
-      x.fillStyle = '#dfe9ee'; x.fillRect(NET - 5, 566, 10, 124);
-      x.fillStyle = '#fff'; x.beginPath(); x.roundRect(NET - 9, 558, 18, 12, 4); x.fill();
-      ball(x, now);
       scoreboard(x, g.score, [nameOf(0), nameOf(1)]);
     },
   };

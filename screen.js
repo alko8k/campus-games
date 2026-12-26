@@ -1,11 +1,22 @@
 import { GAMES } from './games.js';
 import { drawStage } from './draw.js';
+import { load } from './world.js';
 
 const $ = id => document.getElementById(id);
 const DEFAULT = ['Player 1', 'Player 2'];
 const COUNTDOWN = 3;
 
-export function start() {
+export async function start() {
+  try {
+    await load($('world'));
+  } catch (e) {
+    console.error(e);
+    $('title').textContent = "Can't load the game";
+    $('note').textContent = 'Check your internet and reload. If it keeps happening, turn on hardware acceleration in your browser.';
+    $('start').hidden = true;
+    return;
+  }
+
   const slots = [null, null]; // each: { conn, name, heard }
   const hands = [[0.3, 0.9, 0.3], [0.3, 0.9, 0.3]], targets = [...hands]; // where each player's phone points
   let kind = 'pong', game = null, countdown = 0, paused = false, clock = 0, last = performance.now();

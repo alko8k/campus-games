@@ -17,11 +17,11 @@ iPhone is a hand. Small wrist movements, one hand only, sound off by default. iP
 
 ## Shared files, so say so here before changing them
 
-`motion.js` (hand tracking), `phone.js`, `screen.js`, `draw.js`, `GAMES.md` (the rules every game follows).
+`motion.js` (hand tracking), `phone.js`, `screen.js`, `draw.js`, `world.js`, `models/kit.py`, `models/person.py`, `models/bay.py`, `GAMES.md` (the rules every game follows).
 
 ## In progress
 
-Nobody yet.
+- Claude: moving every game to 3D with Blender models. Ping pong is done. Working on `sword`, `hoops`, `bowling`, `boxing`, `longboat`, `geese` and `wall` (`<id>.js`, `models/<id>.*`).
 
 ## Next
 
