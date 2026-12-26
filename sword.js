@@ -1,52 +1,46 @@
 import { newFight, attack, blocks, tick, EDGE } from './sword-rules.js';
-import { split, scenery, buddy, scoreboard, COLORS, INK, SKIN } from './draw.js';
+import { split, scoreboard, COLORS, INK } from './draw.js';
+import { THREE, newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
 
 export const TITLE = 'Sword fight';
 export const HOW = 'Flick across to cut, hold your sword across a cut to block. Four hits and they fall in.';
 
-const HAND = [0.28, -0.42, 1.05], LEN = 0.95, RIVAL_Z = 2.6;
+const HAND = [0.28, -0.42, 1.05], LEN = 0.95; // only used to aim a cut that has no travel (touch, mouse)
 const BLADE = ['#ffd978', '#ff9c8b'];
 const POSES = [[0, 1, 0.2], [0.9, 0.4, 0.2], [-0.9, 0.4, 0.2], [0.7, 0.7, 0.2], [-0.7, 0.7, 0.2]];
+const APART = 0.95, STEP = 0.5, SEA = -1.2, SPLASH = 0.7; // metres from the middle, metres per hit, water height, seconds until they land
 const unit = v => { const k = Math.hypot(...v) || 1; return v.map(q => q / k); };
-const project = ([px, py, pz]) => { const z = Math.max(0.3, pz); return [620 * px / z, 430 - 620 * py / z, z]; };
+const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 
 export function create(table) {
   const { hands, isCpu, nameOf, say } = table;
   let g = newFight(0);
-  const cut = [null, null], trail = [[], []];
-  let flash = null, cpu = [null, null], lastNow = 0;
+  const cut = [null, null], trail = [[[], []], [[], []]]; // trail[camera][sword]
+  let flash = null, cpu = [null, null], lastNow = 0, shown = 0; // shown: where the middle of the fight is along the pier
 
-  const poly = (x, pts, fill, line = 5) => {
-    x.beginPath(); pts.forEach((p, i) => x[i ? 'lineTo' : 'moveTo'](p[0], p[1])); x.closePath();
-    x.fillStyle = fill; x.fill();
-    if (line) { x.strokeStyle = INK; x.lineWidth = line; x.lineJoin = 'round'; x.stroke(); }
-  };
+  const scene = newScene({ sun: [7, 9, 2], focus: [0, 0.8, 0], reach: 4.5 });
+  const firs = [[-8.5, -11, 1.25], [-11.5, -13, 1.6], [-6.3, -15, 1.1], [8.2, -11.5, 1.35], [11.4, -13, 1.15], [6.2, -16, 1]];
+  bay(scene, { deck: false, sea: SEA, firs: [...firs, ...firs.map(([x, z, k]) => [-x, -z, k])] });
+  // The second player looks the other way, so they need their own mountains and clouds.
+  const behind = new THREE.Group();
+  for (const part of ['FarPeaks', 'NearPeaks']) { const m = model('bay', part); m.position.y = SEA - 0.5; behind.add(m); }
+  for (const [cx, cy, cz, k] of [[-38, 27, -130, 4.2], [10, 34, -140, 5], [52, 25, -125, 3.6]]) { const c = model('bay', 'Cloud'); c.position.set(cx, cy, cz); c.scale.setScalar(k); behind.add(c); }
+  behind.rotation.y = Math.PI;
+  behind.traverse(o => { o.castShadow = o.receiveShadow = false; });
+  const fill = new THREE.DirectionalLight('#fff1d6', 1.1);
+  fill.position.set(-4, 4, -8);
 
-  // Hilt and tip of a sword on screen. dir is [right, up, forward] from the hand.
-  const ends = (hand, dir) => [project(hand), project(hand.map((v, i) => v + dir[i] * LEN))];
-
-  function sword(x, [a, b], side) {
-    let dx = b[0] - a[0], dy = b[1] - a[1];
-    const len = Math.hypot(dx, dy) || 1; dx /= len; dy /= len;
-    const wa = 36 / a[2], wb = 24 / b[2], nx = -dy, ny = dx;
-    const at = (p, along, across) => [p[0] + dx * along + nx * across, p[1] + dy * along + ny * across];
-    poly(x, [at(a, 0, wa), at(b, 0, wb), at(b, wb, wb * 0.6), at(b, wb * 1.3, 0), at(b, wb, -wb * 0.6), at(b, 0, -wb), at(a, 0, -wa)], BLADE[side]);
-    const u = 1 / a[2];
-    poly(x, [at(a, 0, 11 * u), at(a, -75 * u, 11 * u), at(a, -75 * u, -11 * u), at(a, 0, -11 * u)], '#8a5a34');
-    poly(x, [at(a, 8 * u, 44 * u), at(a, -12 * u, 44 * u), at(a, -12 * u, -44 * u), at(a, 8 * u, -44 * u)], COLORS[side]);
-    x.fillStyle = SKIN[side]; x.beginPath(); x.arc(...at(a, -40 * u, 0), 24 * u, 0, 7); x.fill(); x.strokeStyle = INK; x.lineWidth = 4; x.stroke();
-  }
-
-  function trailOf(x, side, key, seg, now) {
-    const t = trail[side][key] ??= [];
-    t.push({ a: seg[0], b: seg[1], now });
-    while (now - t[0].now > 0.12) t.shift();
-    for (let i = 1; i < t.length; i++) {
-      const p = t[i - 1], q = t[i];
-      if (Math.hypot(q.b[0] - p.b[0], q.b[1] - p.b[1]) / (q.now - p.now || 1) < 700) continue;
-      poly(x, [p.b, q.b, q.a.map((v, k) => (v + q.b[k]) / 2), p.a.map((v, k) => (v + p.b[k]) / 2)], `rgb(255 255 255 / ${0.45 * i / t.length})`, 0);
-    }
-  }
+  const people = [0, 1].map(person);
+  const swords = people.map((p, s) => {
+    const o = paint(paint(model('sword', 'Sword'), 'Blade', BLADE[s]), 'Guard', COLORS[s]);
+    p.right.add(o);
+    p.root.rotation.order = 'YXZ'; // so x leans them back, whichever way they face
+    return o;
+  });
+  const drops = Array.from({ length: 26 }, () => model('sword', 'Drop')), ring = model('sword', 'Ring');
+  scene.add(behind, fill, model('sword', 'Pier'), ...people.map(p => p.root), ...drops, ring);
+  const cams = [0, 1].map(() => camera(49, [0, 2, 3], [0, 1, 0]));
+  const tip = new THREE.Vector3(), mid = new THREE.Vector3();
 
   // The sword swings through while a cut is in flight.
   function swung(side, dir, now) {
@@ -60,8 +54,9 @@ export function create(table) {
     let v = travel;
     if (!v) {
       // Perpendicular to the blade as seen on screen, cutting inwards and down.
-      const [a, b] = ends(HAND, hands[s]);
-      v = unit([b[1] - a[1], b[0] - a[0], 0]);
+      const flat = ([px, py, pz]) => [px / Math.max(0.3, pz), py / Math.max(0.3, pz)];
+      const a = flat(HAND), b = flat(HAND.map((q, i) => q + hands[s][i] * LEN));
+      v = unit([a[1] - b[1], b[0] - a[0], 0]);
       if (v[0] > 0 || (v[0] === 0 && v[1] > 0)) v = v.map(q => -q);
     }
     if (!attack(g, s, v, now)) return;
@@ -90,76 +85,95 @@ export function create(table) {
     for (const s of [0, 1]) say(s, 'Sword up', 'Hold your sword up');
   }
 
-  function world(x, side, view, now) {
-    const foe = 1 - side, ground = -1.15;
-    const fallen = g.fell !== null && (g.phase === 'fell' || g.phase === 'over');
-    const t = fallen ? now - g.since : 0;
-    scenery(x, view, { horizon: 430, deck: null, center: 0 });
+  const fallTime = now => (g.fell !== null && (g.phase === 'fell' || g.phase === 'over') ? now - g.since : -1);
+  const dirOf = s => (s ? -1 : 1); // which end of the pier is theirs, along z
+  const splashZ = s => shown + dirOf(s) * (APART + 1.5);
 
-    // Dock: you stand at the near end; the far end is the rival's room to retreat.
-    const room = EDGE + (side ? g.push : -g.push); // hits left before the rival falls
-    const far = RIVAL_Z + 0.2 + Math.max(0, room - 1) * 0.55;
-    const at = (px, z) => project([px, ground, z]);
-    x.fillStyle = INK;
-    for (const z of [far, (far + 1.4) / 2]) for (const px of [-1, 1]) { const p = at(px, z); x.fillRect(p[0] - 8, p[1], 16, 260 / z); }
-    poly(x, [at(-1, 0.6), at(-1, far), at(1, far), at(1, 0.6)], '#d3a878');
-    for (let z = far - 0.3; z > 0.6; z -= 0.3) { x.strokeStyle = '#b98a5c'; x.lineWidth = 3; x.beginPath(); x.moveTo(...at(-1, z).slice(0, 2)); x.lineTo(...at(1, z).slice(0, 2)); x.stroke(); }
-    poly(x, [at(-1, far), at(1, far), [at(1, far)[0], at(1, far)[1] + 30 / far], [at(-1, far)[0], at(-1, far)[1] + 30 / far]], '#8a5a34');
-
-    const sink = fallen && g.fell === foe ? t : 0;
-    const feet = at(0, RIVAL_Z), scale = 620 * 1.55 / RIVAL_Z / 480;
-    const hitAgo = flash && flash.type === 'hit' && flash.side === side ? now - flash.at : 9;
-    const lean = hitAgo < 0.3 ? Math.sin(hitAgo / 0.3 * Math.PI) * 0.2 : 0;
-    if (sink < 0.9) {
-      x.save();
-      if (sink) { x.beginPath(); x.rect(view.L, view.T, view.R - view.L, feet[1] + 60 - view.T); x.clip(); x.translate(0, sink * sink * 700); }
-      buddy(x, { x: feet[0], y: feet[1], side: foe, facing: 0, scale, now, lean, hand: null, other: [-80, -200] });
-      // Mirrored: the rival faces us.
-      const [r, u, f] = swung(foe, hands[foe], now);
-      const seg = ends([-HAND[0], HAND[1] + 0.05, RIVAL_Z - 0.35], [-r, u, -f]);
-      sword(x, seg, foe);
-      trailOf(x, side, 1, seg, now);
-      x.restore();
+  function pose(s, now) {
+    const p = people[s], dir = dirOf(s), t = g.fell === s ? fallTime(now) : -1;
+    const c = cut[s], q = c ? (now - c.at) / 0.3 : 1;
+    const k = q < 1 ? Math.sin(q * Math.PI) : 0, sweep = q < 1 ? Math.sin((q - 0.5) * Math.PI) * k : 0;
+    const hurt = flash?.type === 'hit' && flash.side !== s ? (now - flash.at) / 0.45 : 9;
+    p.stand(now);
+    p.face(hurt < 1.3 || t >= 0 ? 'ouch' : 'smile');
+    p.root.position.set(0, 0, shown + dir * APART);
+    p.root.rotation.set(hurt < 1 ? -Math.sin(hurt * Math.PI) * 0.3 : 0, s ? 0 : Math.PI, 0);
+    p.body.rotation.y = p.head.rotation.y = -k * 0.4;
+    p.right.position.set(-0.33 - (c?.v[0] ?? 0) * sweep * 0.3, 0.94 + (c?.v[1] ?? 0) * sweep * 0.25, 0.28 + k * 0.3);
+    p.left.position.set(0.34, 0.84, 0.16 - k * 0.1);
+    point(p.right, swung(s, hands[s], now));
+    if (t < 0) return;
+    if (t < 1.5) {
+      // Stumble off the end, flat on their back into the water.
+      p.root.position.set(0, Math.max(-3, 1.6 * t - 4 * t * t), shown + dir * (APART + Math.min(t, 0.9)));
+      p.root.rotation.x = -Math.min(1.7, t * 2.4);
+      p.left.position.y += 0.5 * Math.min(1, t * 4);
+    } else {
+      // ...and bob back up, soggy.
+      const up = Math.min(1, (t - 1.5) * 3);
+      p.root.position.set(0, SEA - 2.2 + up * 1.15 + Math.sin(now * 4) * 0.05, splashZ(s));
+      p.root.rotation.set(0, Math.atan2(dir * 2.7, dir * 1.9), 0); // face their own camera
+      p.head.rotation.x = -0.45;
     }
-    if (sink > 0.35 && sink < 1.8) {
-      const p = (sink - 0.35) / 1.45;
-      x.fillStyle = '#eaf7ff';
-      for (let i = 0; i < 22; i++) {
-        const vx = i * 223 % 520 - 260, vy = 300 + i * 137 % 420;
-        x.beginPath(); x.arc(feet[0] + vx * p, feet[1] + 40 - vy * p + 600 * p * p, 20 * (1 - p) + 4, 0, 7); x.fill();
-      }
+  }
+
+  function splash(now) {
+    const t = g.fell === null ? -1 : fallTime(now) - SPLASH, on = t >= 0;
+    const z = on ? splashZ(g.fell) : 0;
+    drops.forEach((d, i) => {
+      const a = i * 2.4, out = 0.45 + (i % 5) * 0.22, vy = 2.4 + (i % 7) * 0.45, y = vy * t - 4.9 * t * t;
+      d.visible = on && y > -0.05;
+      d.position.set(Math.cos(a) * (0.25 + out * t), SEA + y, z + Math.sin(a) * (0.25 + out * t));
+      d.scale.setScalar(1.1 + (i % 3) * 0.5);
+    });
+    ring.visible = on && t < 1.4;
+    ring.position.set(0, SEA + 0.03, z);
+    ring.scale.set(0.4 + t * 1.6, Math.max(0.1, 1.6 - t), 0.4 + t * 1.6);
+  }
+
+  // Each camera sits behind its player's right shoulder. On a fall it swings round to watch the splash.
+  function aimCamera(s, now) {
+    const dir = dirOf(s), t = fallTime(now);
+    let from = [dir * 1.08, 2.32, shown + dir * (APART + 1.9)], to = [dir * 0.1, 1.12, shown - dir * APART];
+    if (t >= 0) {
+      const k = Math.min(1, t / 0.8), e = k * k * (3 - 2 * k), z = splashZ(g.fell);
+      if (g.fell === s) { from = mix(from, [dir * 2.7, 2.1, z + dir * 1.9], e); to = mix(to, [0, -0.6, z], e); }
+      else to = mix(to, [0, -0.2, z], e);
     }
+    cams[s].position.set(...from);
+    cams[s].lookAt(...to);
+  }
 
-    const seg = ends(HAND, swung(side, hands[side], now));
-    trailOf(x, side, 0, seg, now);
-    sword(x, seg, side);
-
-    if (flash && now - flash.at < 0.35) {
-      const p = (now - flash.at) / 0.35, mine = flash.side === side;
-      if (flash.type === 'hit') {
-        const [vx, vy] = flash.v, way = mine ? 1 : -1; // mirrored for the victim
-        const cx = 0, cy = mine ? 420 : 450, r = mine ? 190 : 420;
-        const dx = way * vx * r, dy = -vy * r, w = 26 * (1 - p), nx = -vy * w, ny = -way * vx * w;
-        poly(x, [[cx - dx, cy - dy], [cx + nx, cy + ny], [cx + dx, cy + dy], [cx - nx, cy - ny]], mine ? '#fff' : '#ff3b30', 4);
-      } else {
-        x.strokeStyle = '#fff3a0'; x.lineWidth = 9 * (1 - p); x.lineCap = 'round';
-        for (let i = 0; i < 12; i++) {
-          const a = i * Math.PI / 6 + 0.2, r = 30 + p * (i % 2 ? 190 : 120);
-          x.beginPath(); x.moveTo(Math.cos(a) * r, 400 + Math.sin(a) * r); x.lineTo(Math.cos(a) * (r + 45), 400 + Math.sin(a) * (r + 45)); x.stroke();
-        }
-      }
+  // White swoosh behind a blade that is moving fast.
+  function trailOf(x, view, s, now) {
+    const t = trail[view][s], cam = cams[view], half = view;
+    const a = toStage(swords[s].localToWorld(mid.set(0, 0.45, 0)), cam, half), b = toStage(swords[s].localToWorld(tip.set(0, 0.97, 0)), cam, half);
+    t.push({ a, b, now });
+    while (now - t[0].now > 0.12) t.shift();
+    for (let i = 1; i < t.length; i++) {
+      const p = t[i - 1], q = t[i];
+      if (Math.hypot(q.b[0] - p.b[0], q.b[1] - p.b[1]) / (q.now - p.now || 1) < 700) continue;
+      x.fillStyle = `rgb(255 255 255 / ${0.55 * i / t.length})`;
+      x.beginPath(); x.moveTo(p.b[0], p.b[1]); x.lineTo(q.b[0], q.b[1]); x.lineTo(q.a[0], q.a[1]); x.lineTo(p.a[0], p.a[1]); x.fill();
     }
+  }
 
-    // Your own fall: the water rises over the view.
-    if (fallen && g.fell === side) {
-      const top = Math.max(view.T, view.B - t * 2200);
-      x.fillStyle = '#1d5c86'; x.beginPath(); x.moveTo(view.L, view.B);
-      for (let px = view.L; px <= view.R + 30; px += 30) x.lineTo(px, top + Math.sin(px / 60 + now * 6) * 16);
-      x.lineTo(view.R + 30, view.B); x.fill();
-      x.strokeStyle = 'rgb(255 255 255 / .7)'; x.lineWidth = 5;
-      for (let i = 0; i < 16; i++) {
-        const by = view.B - ((t * 260 + i * 97) % 900);
-        if (by > top + 30) { x.beginPath(); x.arc((i * 173 % 740) - 370, by, 8 + i % 4 * 5, 0, 7); x.stroke(); }
+  // Hit streaks and block sparks, in stage units.
+  function effects(x, side, now) {
+    if (!flash || now - flash.at >= 0.35) return;
+    const p = (now - flash.at) / 0.35, mine = flash.side === side, half = side ? 1200 : 400;
+    if (flash.type === 'hit') {
+      const [vx, vy] = flash.v, way = mine ? 1 : -1; // mirrored for the victim
+      const [cx, cy] = mine ? toStage([0, 1.15, shown - dirOf(side) * APART], cams[side], side) : [half, 450];
+      const r = mine ? 190 : 420, dx = way * vx * r, dy = -vy * r, w = 26 * (1 - p), nx = -vy * w, ny = -way * vx * w;
+      x.beginPath(); x.moveTo(cx - dx, cy - dy); x.lineTo(cx + nx, cy + ny); x.lineTo(cx + dx, cy + dy); x.lineTo(cx - nx, cy - ny); x.closePath();
+      x.fillStyle = mine ? '#fff' : '#ff3b30'; x.fill(); x.strokeStyle = INK; x.lineWidth = 4; x.stroke();
+    } else {
+      const [cx, cy] = toStage([0, 1.4, shown], cams[side], side);
+      x.strokeStyle = '#fff3a0'; x.lineWidth = 12 * (1 - p); x.lineCap = 'round';
+      for (let i = 0; i < 12; i++) {
+        const a = i * Math.PI / 6 + 0.2, r = 25 + p * (i % 2 ? 170 : 100);
+        x.beginPath(); x.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); x.lineTo(cx + Math.cos(a) * (r + 45), cy + Math.sin(a) * (r + 45)); x.stroke();
       }
     }
   }
@@ -168,7 +182,8 @@ export function create(table) {
     // Restarts the current round; rounds won are kept.
     begin(now) {
       g = { ...newFight(now), rounds: g.rounds, winner: g.winner, phase: g.winner === null ? 'ready' : 'over' };
-      cut.fill(null); cpu = [null, null]; flash = null;
+      cut.fill(null); cpu = [null, null]; flash = null; shown = 0;
+      for (const t of trail.flat()) t.length = 0;
       newRound();
     },
     swing,
@@ -204,14 +219,23 @@ export function create(table) {
     },
     result: () => (g.winner === null || g.phase !== 'over' || lastNow - g.since < 2.6 ? null : { winner: g.winner, text: `${g.rounds[g.winner]} to ${g.rounds[1 - g.winner]}` }),
     draw(x, now, view) {
+      const dt = Math.min(0.1, Math.max(0, now - lastNow));
       lastNow = now;
-      split(x, view, (side, half) => world(x, side, half, now));
+      shown = g.phase === 'ready' ? 0 : shown + (-g.push * STEP - shown) * Math.min(1, dt * 9);
+      for (const s of [0, 1]) { pose(s, now); aimCamera(s, now); }
+      splash(now);
+      render(scene, cams, now);
+      split(x, view, side => {
+        x.translate(side ? -1200 : -400, 0); // back to stage units, still clipped to this half
+        for (const s of [0, 1]) trailOf(x, side, s, now);
+        effects(x, side, now);
+      });
       scoreboard(x, g.rounds, [nameOf(0), nameOf(1)]);
-      const w = 440 / (EDGE * 2), mid = 800 + g.push * w;
+      const w = 440 / (EDGE * 2), edge = 800 + g.push * w;
       x.fillStyle = INK; x.beginPath(); x.roundRect(572, 128, 456, 34, 17); x.fill();
-      x.fillStyle = COLORS[0]; x.fillRect(580, 136, mid - 580, 18);
-      x.fillStyle = COLORS[1]; x.fillRect(mid, 136, 1020 - mid, 18);
-      x.fillStyle = '#fff'; x.fillRect(mid - 4, 130, 8, 30);
+      x.fillStyle = COLORS[0]; x.fillRect(580, 136, edge - 580, 18);
+      x.fillStyle = COLORS[1]; x.fillRect(edge, 136, 1020 - edge, 18);
+      x.fillStyle = '#fff'; x.fillRect(edge - 4, 130, 8, 30);
     },
   };
 }
