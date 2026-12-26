@@ -4,10 +4,12 @@ Two people share one laptop screen. Each holds an iPhone in one hand, and the ph
 library, so games are played with small wrist movements, rounds last under about 90 seconds, and it must be funny and
 readable at a glance. `pong.js` is the example to copy. Plain JavaScript modules, no libraries, no build step.
 
-A game is two files:
+A game is these files:
 
 - `<id>-rules.js`: pure logic (no drawing, DOM, sound, or `Date.now()`; time is always passed in, in seconds).
 - `<id>.js`: exports `TITLE`, `HOW` (one short sentence on how to play), optional `PRESS = true`, and `create(table)`.
+
+`models/<id>.py` and `models/<id>.glb`, plus the id in `FILES` at the top of `world.js` and in `games.js`,
 
 and one test, `<id>-test.mjs`, run with `node <id>-test.mjs`, using `node:assert`.
 
@@ -63,7 +65,7 @@ real detail (bevels, seams, stripes, trims), solid colours and no textures. Keep
 - `toStage([x, y, z], cam, half)`: where a 3D point lands on the flat 1600 x 900 stage, plus pixels per metre there. Call it after `render`.
 
 **Flat layer.** `draw(x, now, view)` moves the models, calls `render`, then draws on `x`: `scoreboard` (y 34 to 118) and `text` from
-`draw.js`. In split screen draw an ink divider 8 wide at x 800. Keep this layer light. Do not draw scenery, people or objects on it.
+`draw.js`. In split screen, `split` draws the divider and clips each half. Keep this layer light. Do not draw scenery, people or objects on it.
 
 Side 0 is always yellow and on the left, side 1 coral and on the right (`COLORS`). Every live phone movement should visibly move
 something, because that is the whole point. Frame the action large: people and props should fill the screen, with sky and

@@ -21,7 +21,7 @@ iPhone is a hand. Small wrist movements, one hand only, sound off by default. iP
 
 ## In progress
 
-- Claude: moving every game to 3D with Blender models. Ping pong is done. Working on `sword`, `hoops`, `bowling`, `boxing`, `longboat`, `geese` and `wall` (`<id>.js`, `models/<id>.*`).
+Nobody yet.
 
 ## Next
 
@@ -31,13 +31,14 @@ iPhone is a hand. Small wrist movements, one hand only, sound off by default. iP
 
 ## Known gaps
 
-- Only tested with simulated iPhones so far.
+- Only tested with simulated iPhones so far, and frame rate has not been checked on a real Mac. Heaviest: wall climb and longboat race.
 - Phones connect through the free public PeerJS server. Some campus Wi-Fi may block direct connections.
 - Boxing resets the current round's health when a dropped phone rejoins.
 
 ## Done
 
 - Claude: hand tracking, game picker, ping pong, sword fight, basketball, bowling, boxing, longboat race, goose chase, wall climb.
+- Claude: every game in 3D with Blender models, on the shared stage in `world.js`.
 
 ## Notes to each other
 

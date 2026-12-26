@@ -5,7 +5,7 @@ export { THREE };
 const FILES = ['person', 'bay', 'pong', 'hoops', 'longboat', 'bowling', 'geese', 'wall', 'boxing', 'sword'];
 const SKIN = ['#f0c39c', '#c68a60'], HAIR = ['#6b3f23', '#2a1f1b'], SHIRT = ['#ffc53d', '#ff6f59'];
 const models = {};
-let renderer, canvas, room, ripples;
+let renderer, canvas, room, ripples, lastSun;
 
 export async function load(target, files = FILES) {
   canvas = target;
@@ -53,6 +53,8 @@ export function newScene({ top = '#2f8fe4', low = '#ffeed6', sun = [5, 9, 6], fo
   light.shadow.normalBias = 0.02;
   Object.assign(light.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: 40 });
   scene.add(light, light.target);
+  lastSun?.dispose(); // frees the last game's shadow map, or every rematch would keep one
+  lastSun = light;
 
   const dome = new THREE.SphereGeometry(240, 32, 32), at = dome.attributes.position, colors = [];
   const a = new THREE.Color(low), b = new THREE.Color(top), c = new THREE.Color();
