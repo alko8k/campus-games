@@ -1,16 +1,19 @@
 import { newGame, startRound, punch, tick, LAND, RECOVER, HEALTH, ROUND } from './boxing-rules.js';
-import { scenery, split, buddy, scoreboard, text, COLORS, INK } from './draw.js';
+import { scoreboard, text, COLORS, INK } from './draw.js';
+import { THREE, newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
 
 export const TITLE = 'Boxing';
 export const HOW = 'Flick to punch left, middle or right, and tilt your phone to lean out of the way.';
 export const PRESS = true;
 
 const REST = [0, 0.6, 0.8], PUNCHES = [[-1, 0, 0], null, [1, 0, 0]];
-const clamp = (v) => Math.max(-0.8, Math.min(0.8, v));
+const FLOOR = 0.2, APART = 0.75, BIG = 1.35, KNUCKLES = 0.3 * BIG; // ring canvas height, half the gap, glove size and length
+const UP = new THREE.Vector3(0, 1, 0);
 
 export function create(table) {
   const { hands, isCpu, nameOf, say, aim } = table, g = newGame();
-  const thrown = [null, null], hurt = [null, null], shown = [0, 0]; // for drawing: last punch, last hit taken, smoothed lean
+  const thrown = [null, null], hurt = [null, null], downAt = [null, null];
+  const shown = [0, 0], fall = [0, 0]; // for drawing: smoothed lean and knockdown
   const nextPunch = [null, null], dodge = [null, null];
   let drawnAt = 0;
 
@@ -57,6 +60,7 @@ export function create(table) {
         say(d, 'Dodged!', '', 30);
         table.sound(520, 0.15, 0.08);
       } else if (e.type === 'round' || e.type === 'over') {
+        if (!g.health[1 - w]) downAt[1 - w] = now;
         table.call(e.type === 'over' ? `${nameOf(w)} wins!` : `${nameOf(w)} takes the round`);
         say(w, 'You win!', e.type === 'over' ? 'Champion' : 'That round', 60);
         say(1 - w, 'So close', e.type === 'over' ? 'Good fight' : 'Next round soon', 150);
@@ -64,99 +68,161 @@ export function create(table) {
       } else if (e.type === 'sudden') {
         table.call('Next hit wins!');
         for (const p of [0, 1]) say(p, 'Next hit wins', '', 100);
-      } else announce();
+      } else {
+        downAt.fill(null);
+        announce();
+      }
     }
   }
 
-  function glove(x, px, py, r, side, flip) {
-    x.save();
-    x.translate(px, py);
-    x.scale(flip, 1);
-    x.lineWidth = Math.max(5, r * 0.08); x.strokeStyle = INK;
-    const part = (color, draw) => { x.fillStyle = color; x.beginPath(); draw(); x.fill(); x.stroke(); };
-    part('#fff', () => x.roundRect(-r * 0.55, r * 0.65, r * 1.1, r * 0.6, r * 0.15));
-    part(COLORS[side], () => x.arc(0, 0, r, 0, 7));
-    part(COLORS[side], () => x.ellipse(-r * 0.72, r * 0.25, r * 0.32, r * 0.48, 0.5, 0, 7));
-    x.strokeStyle = 'rgb(255 255 255 / .8)'; x.beginPath(); x.arc(0, 0, r * 0.68, -1.9, -0.7); x.stroke();
-    x.restore();
-  }
+  // Side 0 stands at -x facing +x, so the two views look opposite ways: mountains and firs go on both sides.
+  const scene = newScene({ sun: [0, 9, 6], focus: [0, 0.8, 0], reach: 3.6 });
+  const firs = [-1, 1].flatMap(e => [[e * 11, -8.5, 1.4], [e * 13, -5.5, 1.1], [e * 12.5, 6, 1.25], [e * 10.5, 9, 1.5]]);
+  bay(scene, { turn: -Math.PI / 2, firs });
+  bay(scene, { deck: false, turn: Math.PI / 2, firs: [] });
+  scene.add(model('boxing', 'Ring'));
 
-  function star(x, px, py, r) {
-    x.beginPath();
-    for (let i = 0; i < 18; i++) { const a = (i * Math.PI) / 9, q = i % 2 ? r * 0.5 : r; x.lineTo(px + Math.cos(a) * q, py + Math.sin(a) * q); }
-    x.closePath();
-    x.fillStyle = '#fff'; x.fill(); x.lineWidth = 8; x.strokeStyle = INK; x.stroke();
-  }
+  const people = [0, 1].map(person);
+  const gloves = people.map((p, s) => [p.right, p.left].map((hand, i) => {
+    hand.traverse(o => { if (o.isMesh) o.visible = false; }); // the bare hand would poke out
+    const glove = paint(model('boxing', 'Glove'), 'Glove', COLORS[s]);
+    glove.scale.set(i ? -BIG : BIG, BIG, BIG); // thumbs point inwards
+    hand.add(glove);
+    return glove;
+  }));
+  people.forEach(p => { p.root.rotation.order = 'YXZ'; scene.add(p.root); });
 
-  // 0 at rest, 1 at the moment the punch lands, back to 0 over the recovery.
-  const reach = (s, now) => {
+  // One camera over each right shoulder, and one star burst that only that half sees, turned to face it.
+  const cams = [0, 1].map(() => camera(50, [0, 2, 0], [1, 1, 0]));
+  const stars = [0, 1].map(half => [0, 1].map(victim => {
+    const star = model('boxing', 'Star');
+    star.traverse(o => { o.castShadow = o.receiveShadow = false; });
+    star.userData.only = half;
+    scene.add(star);
+    return star;
+  }));
+
+  const at = new THREE.Vector3(), aimAt = new THREE.Vector3(), way = new THREE.Vector3(), quat = new THREE.Quaternion();
+  const ahead = s => (s ? -1 : 1);
+
+  // How far the glove has travelled: a short wind-up below 0, 1 as the punch lands, then a snap back.
+  function extension(s, now) {
     const t = thrown[s] ? now - thrown[s].at : 9;
-    return t < LAND ? t / LAND : Math.max(0, 1 - (t - LAND) / RECOVER);
-  };
-  const mix = (a, b, p) => a + (b - a) * p;
+    if (t >= LAND) return Math.max(0, 1 - (t - LAND) / (RECOVER * 0.8)) ** 2;
+    const p = t / LAND;
+    return p < 0.35 ? -0.18 * Math.sin(p / 0.35 * Math.PI / 2) : -0.18 + 1.18 * ((p - 0.35) / 0.65) ** 2;
+  }
 
-  function view(x, side, half, now) {
-    const foe = 1 - side, [r, u] = hands[side], [fr, fu] = hands[foe];
-    const world = -shown[side] * 90; // our own lean slides everything else the other way
-    scenery(x, half, { center: world });
+  function pose(p, s, now) {
+    const [r, u] = hands[s], hit = hurt[s], t = hit ? now - hit.at : 9, down = fall[s];
+    const jolt = t < 0.5 ? Math.sin(Math.min(1, t / 0.08) * Math.PI / 2) * (1 - t / 0.5) * (hit.big ? 1.6 : 1) : 0;
+    p.stand(now);
+    p.face(t < 0.6 || down > 0.1 ? 'ouch' : 'smile');
+    p.root.position.set(-ahead(s) * APART, FLOOR + down * 0.27, 0);
+    const wobble = now < g.wobbleUntil[s] ? Math.sin(now * 13) * 0.13 : 0;
+    p.root.rotation.set(-down * Math.PI / 2, ahead(s) * Math.PI / 2, shown[s] * 0.27 + wobble);
+    p.head.rotation.x = 0.04 - jolt * 0.55;
+    p.head.scale.set(1 + jolt * 0.16, 1 - jolt * 0.16, 1 + jolt * 0.1);
+    p.head.position.z -= jolt * 0.08;
+    p.body.scale.y *= 1 - jolt * 0.08;
 
-    const lean = -shown[foe] * 0.36, S = 1.15, py = 885, t = now - (hurt[foe]?.at ?? -9);
-    const fp = reach(foe, now);
-    const rival = () => buddy(x, {
-      x: world, y: py, side: foe, facing: 0, scale: S, now, lean,
-      hand: null, // buddy paints skin over whatever it holds, so the glove is drawn on its own
-    });
-    rival();
-    if (t < 0.35) {
-      // Redraw just the head, squashed wide.
-      const bob = Math.sin(now * 3 + foe * 2) * 4;
-      x.save();
-      x.translate(world, py); x.scale(S, S); x.translate(0, bob); x.rotate(lean); x.translate(0, -402);
-      x.scale(1.35, 0.72);
-      x.beginPath(); x.arc(0, 0, 82, 0, 7); x.clip();
-      x.translate(0, 402); x.rotate(-lean); x.translate(0, -bob); x.scale(1 / S, 1 / S); x.translate(-world, -py);
-      rival();
-      x.restore();
-      star(x, world + Math.sin(lean) * 460 - hurt[foe].dir * 80, py - 450, hurt[foe].big ? 120 : 75);
-      text(x, hurt[foe].big ? 'Double!' : 'Pow!', world + Math.sin(lean) * 460 - hurt[foe].dir * 80, py - 450, hurt[foe].big ? 48 : 36, INK);
+    const guard = g.guard[s] ? 1 : 0, bounce = Math.sin(now * 5 + s * 2) * 0.018;
+    p.left.position.set(0.37 - guard * 0.13, 0.86 + guard * 0.2 + bounce, 0.27);
+    p.left.rotation.set(0.5, 0, 0.15);
+    p.right.position.set(-0.4 + guard * 0.14 - r * 0.22, 0.9 + guard * 0.16 + (u - 0.6) * 0.22 - bounce, 0.28);
+    point(p.right, hands[s]);
+    if (down) {
+      for (const [hand, x] of [[p.left, 0.55], [p.right, -0.55]]) { hand.position.set(x, 0.8, 0); hand.rotation.set(0, 0, x > 0 ? -1.4 : 1.4); }
     }
-    // Their punch flies at us: their left is our right.
-    if (!fp) glove(x, world - 110 - clamp(fr) * 190 + lean * 300, 610 - clamp(fu - 0.6) * 150, 65, foe, -1);
-    else glove(x, mix(world - 110 - clamp(fr) * 190, -thrown[foe].dir * 210, fp), mix(610, 570, fp), mix(65, 165, fp), foe, -1);
+  }
 
-    const p = reach(side, now);
-    const gx = 170 + shown[side] * 60 + clamp(r) * 300, gy = 770 - clamp(u - 0.6) * 220;
-    if (p) glove(x, mix(gx, world + thrown[side].dir * 140, p), mix(gy, 490, p), mix(115, 75, p), side, 1);
-    else glove(x, gx, gy, 115, side, 1);
+  // Drives the right glove at the middle or side of the rival that the rules chose.
+  function throwPunch(p, s, now) {
+    const e = extension(s, now);
+    if (!e || fall[s]) return;
+    const hand = p.right, { dir } = thrown[s];
+    p.root.updateMatrixWorld();
+    // Our own right is world +z for side 0 and -z for side 1.
+    aimAt.set(ahead(s) * APART, FLOOR + (dir ? 1.2 : 1.27), dir * ahead(s) * 0.27);
+    p.root.worldToLocal(aimAt);
+    way.copy(aimAt).sub(hand.position).normalize();
+    aimAt.addScaledVector(way, -KNUCKLES - 0.16);
+    hand.position.lerp(aimAt, e);
+    hand.quaternion.slerp(quat.setFromUnitVectors(UP, way), Math.min(1, Math.max(0, e * 1.6)));
+    p.body.rotation.y = p.head.rotation.y = e * 0.25;
+  }
 
-    if (now - (hurt[side]?.at ?? -9) < 0.3) star(x, -hurt[side].dir * 240, 600, hurt[side].big ? 190 : 120);
-    const state = now < g.wobbleUntil[side] ? 'Wobble!' : g.lean[side] ? (g.lean[side] < 0 ? 'Leaning left' : 'Leaning right') : g.guard[side] ? 'Guarding' : '';
-    if (state) {
-      x.fillStyle = INK; x.beginPath(); x.roundRect(-130, 828, 260, 56, 28); x.fill();
-      text(x, state, 0, 857, 32);
-    }
+  function burst(half, s, now) {
+    const star = stars[half][s], hit = hurt[s], t = hit ? now - hit.at : 9;
+    // render() owns .visible on one-half objects, so a finished star shrinks to nothing instead.
+    if (t >= 0.4) return star.scale.setScalar(0);
+    const own = half === s, size = (hit.big ? 1.25 : 0.8) * Math.min(1, 0.4 + t * 9) * (1 - Math.max(0, t - 0.3) * 5);
+    // Beside the rival's head; behind your own head, so it rings it.
+    people[s].head.getWorldPosition(at);
+    at.y += 0.22;
+    if (own) at.add(way.copy(at).sub(cams[half].position).setLength(0.4));
+    else at.z += -hit.dir * ahead(s) * 0.34 || ahead(s) * 0.26;
+    star.position.copy(at);
+    star.scale.setScalar(size * (own ? 1.15 : 1));
+    star.lookAt(cams[half].position);
+    star.rotateZ(now * 2);
   }
 
   return {
     begin(now) {
       startRound(g, now);
-      thrown.fill(null); hurt.fill(null); nextPunch.fill(null); dodge.fill(null);
+      thrown.fill(null); hurt.fill(null); downAt.fill(null); nextPunch.fill(null); dodge.fill(null); fall.fill(0);
       announce();
     },
     swing,
     update,
     result: () => (g.winner === null ? null : { winner: g.winner, text: `${g.wins[g.winner]} to ${g.wins[1 - g.winner]} in rounds` }),
     draw(x, now, visible) {
-      const ease = 1 - Math.exp(-Math.min(0.1, Math.max(0, now - drawnAt)) * 18);
+      const dt = Math.min(0.1, Math.max(0, now - drawnAt)), ease = 1 - Math.exp(-dt * 18);
       drawnAt = now;
-      for (const s of [0, 1]) shown[s] += (g.lean[s] - shown[s]) * ease;
-      split(x, visible, (side, half) => view(x, side, half, now));
+      for (const s of [0, 1]) {
+        shown[s] += (g.lean[s] - shown[s]) * ease;
+        // Falls faster and faster, bounces once, and gets up smoothly.
+        if (downAt[s] === null) fall[s] = fall[s] < 0.01 ? 0 : fall[s] * (1 - ease * 0.4);
+        else {
+          const t = (now - downAt[s]) / 0.5;
+          fall[s] = t < 1 ? t * t : 1 - Math.max(0, Math.sin((t - 1) * 5)) * (t < 1.63 ? 0.09 : 0);
+        }
+      }
+      people.forEach((p, s) => pose(p, s, now));
+      people.forEach((p, s) => throwPunch(p, s, now));
+      cams.forEach((c, s) => {
+        const f = ahead(s), lean = shown[s] * 0.14, d = fall[s], punchIn = Math.max(0, extension(s, now)) * 0.07;
+        // Own right is +z for side 0; leaning left (-1) slides the view left with the body.
+        c.position.set(-f * (APART + 1.4 + d * 0.5 - punchIn), FLOOR + 2.04 + d * 0.5, f * (1.28 + lean));
+        c.lookAt(f * APART, FLOOR + 1.3 - d * 0.35, f * (-0.15 + lean * 0.6));
+      });
+      for (const half of [0, 1]) for (const s of [0, 1]) burst(half, s, now);
+      render(scene, cams, now);
+
+      for (const half of [0, 1]) {
+        const foe = 1 - half, hit = hurt[foe], mid = half ? 1200 : 400;
+        if (hit && now - hit.at < 0.4) {
+          const [px, py] = toStage(stars[half][foe].position, cams[half], half);
+          x.lineJoin = 'round'; x.strokeStyle = INK; x.lineWidth = 10;
+          const word = hit.big ? 'Double!' : 'Pow!', size = hit.big ? 68 : 48;
+          text(x, word, px, py - 100, size, INK);
+          x.strokeText(word, px, py - 100);
+          text(x, word, px, py - 100, size);
+        }
+        const state = now < g.wobbleUntil[half] ? 'Wobble!' : g.guard[half] ? 'Guarding' : '';
+        if (state && g.nextAt === null) {
+          x.fillStyle = INK; x.beginPath(); x.roundRect(mid - 130, 828, 260, 56, 28); x.fill();
+          text(x, state, mid, 857, 32);
+        }
+      }
+      x.fillStyle = INK; x.fillRect(796, visible.T, 8, visible.B - visible.T);
       const left = Math.max(0, Math.ceil(g.ends - now));
       scoreboard(x, g.wins, [nameOf(0), nameOf(1)], g.winner !== null || g.nextAt !== null ? 'End' : g.sudden ? '!' : Math.min(ROUND, left));
       for (const s of [0, 1]) {
-        const at = s ? 880 : 320, w = (400 * g.health[s]) / HEALTH;
-        x.fillStyle = INK; x.beginPath(); x.roundRect(at - 5, 127, 410, 40, 14); x.fill();
-        x.fillStyle = COLORS[s]; x.fillRect(s ? at : at + 400 - w, 132, w, 30);
+        const bar = s ? 880 : 320, w = (400 * g.health[s]) / HEALTH;
+        x.fillStyle = INK; x.beginPath(); x.roundRect(bar - 5, 127, 410, 40, 14); x.fill();
+        x.fillStyle = COLORS[s]; x.fillRect(s ? bar : bar + 400 - w, 132, w, 30);
       }
     },
   };
