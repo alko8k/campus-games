@@ -1,10 +1,12 @@
 import { newShootout, shoot, tick, hoopAt, FLIGHT } from './hoops-rules.js';
-import { scenery, split, buddy, scoreboard, text, COLORS, INK, SKIN } from './draw.js';
+import { scoreboard, text, COLORS, INK } from './draw.js';
+import { THREE, newScene, bay, person, model, point, camera, render, toStage } from './world.js';
 
 export const TITLE = 'Basketball';
 export const HOW = 'Tilt to aim, flick to shoot at the sliding hoop.';
 
-const REACH = 230, RIM = 330, HAND = 750;
+// Metres. WIDE turns a rules position (-1 to 1) into a sideways distance at the hoop.
+const WIDE = 1.2, RIM = 2.45, HOOPZ = -1.2, FEET = 1.4, BALL = 0.18, DOTS = 10;
 const clamp = v => Math.max(-1, Math.min(1, v));
 
 export function create(table) {
@@ -34,77 +36,104 @@ export function create(table) {
     cpuError = (Math.random() - 0.5) * 0.6;
   }
 
-  function hoop(x, hx, shot, p) {
-    x.fillStyle = INK; x.fillRect(hx - 9, 260, 18, 360);
-    x.fillStyle = '#fff'; x.beginPath(); x.roundRect(hx - 112, 180, 224, 156, 14); x.fill();
-    x.strokeStyle = INK; x.lineWidth = 8; x.stroke();
-    x.strokeStyle = '#c2342d'; x.strokeRect(hx - 46, 250, 92, 66);
-    const swish = shot?.points && p < 1.5 ? Math.sin((p - 1) * Math.PI * 4) * 14 : 0;
-    x.strokeStyle = '#fff'; x.lineWidth = 4; x.beginPath();
-    for (let i = 0; i <= 4; i++) {
-      const top = hx - 56 + i * 28, low = hx - 32 + i * 16;
-      x.moveTo(top, RIM); x.lineTo(low + swish, RIM + 78);
-      if (i < 4) { x.moveTo(top, RIM); x.lineTo(low + 16 + swish, RIM + 78); x.moveTo(top + 28, RIM); x.lineTo(low + swish, RIM + 78); }
-    }
-    x.stroke();
+  const scene = newScene({ focus: [0, 1, 0], reach: 4.2 }), cam = camera(45, [0.05, 2.15, 5.1], [0, 1.5, -1.2]);
+  bay(scene, { firs: [[-4.6, -10, 1.15], [5, -11, 1.3], [-7, -13, 1.5], [7.5, -14, 1.1]] });
+  scene.add(model('hoops', 'Court'));
+  const dotShape = new THREE.SphereGeometry(1, 12, 8);
+  const sides = [0, 1].map(s => {
+    const half = new THREE.Group(), p = person(s), stand = model('hoops', 'Stand'), net = model('hoops', 'Net');
+    const held = model('hoops', 'Ball'), thrown = model('hoops', 'Ball');
+    const paint = new THREE.MeshBasicMaterial({ color: COLORS[s], toneMapped: false });
+    const dots = Array.from({ length: DOTS }, (_, i) => {
+      const d = new THREE.Mesh(dotShape, paint);
+      d.scale.setScalar(0.042 - i * 0.0022);
+      return d;
+    });
+    half.userData.only = s;
+    p.root.rotation.y = Math.PI;
+    half.add(p.root, stand, net, held, thrown, ...dots);
+    scene.add(half);
+    return { p, stand, net, held, thrown, dots };
+  });
+
+  // Where the player stands for an aim, and where the ball leaves their hand.
+  const stance = aim => aim * 0.5 - 0.42;
+  const release = aim => [stance(aim) + 0.45, 1.85, FEET - 0.25];
+
+  // A point q of the way (0 to 1) along the arc from the hand to (tx, rim).
+  function arc(out, aim, tx, q) {
+    const [x, y, z] = release(aim);
+    return out.set(x + (tx - x) * q, y + (RIM + 0.06 - y) * q + Math.sin(q * Math.PI) * 0.75, z + (HOOPZ - z) * q);
   }
 
-  const rim = (x, hx) => {
-    x.strokeStyle = INK; x.lineWidth = 16; x.beginPath(); x.ellipse(hx, RIM, 60, 13, 0, 0, 7); x.stroke();
-    x.strokeStyle = '#ff7a2f'; x.lineWidth = 9; x.stroke();
-  };
-
-  function ball(x, bx, by, scale, spin) {
-    x.save(); x.translate(bx, by); x.scale(scale, scale); x.rotate(spin);
-    x.fillStyle = '#e8792b'; x.beginPath(); x.arc(0, 0, 70, 0, 7); x.fill();
-    x.strokeStyle = INK; x.lineWidth = 6; x.stroke();
-    x.beginPath(); x.moveTo(-70, 0); x.lineTo(70, 0); x.moveTo(0, -70); x.lineTo(0, 70); x.stroke();
-    for (const s of [-1, 1]) { x.beginPath(); x.arc(s * 100, 0, 72, s < 0 ? -0.75 : Math.PI - 0.75, s < 0 ? 0.75 : Math.PI + 0.75); x.stroke(); }
-    x.restore();
+  // The ball in the air, then dropping through the net or bouncing off the rim.
+  function fly(ball, shot, hx, age) {
+    const p = age / FLIGHT, late = age - FLIGHT, made = shot.off < 0.2;
+    const then = hoopAt(g, shot.land) * WIDE, miss = shot.aim * WIDE - then, away = Math.sign(miss) || 1;
+    // A miss is drawn at least on the rim, so it never looks like it went in.
+    const tx = made ? then : then + away * Math.max(0.36, Math.abs(miss));
+    ball.visible = age >= 0 && late < 0.6;
+    ball.rotation.set(-age * 9, 0, 0);
+    if (p <= 1) return arc(ball.position, shot.aim, tx, p);
+    if (made) return ball.position.set(hx, late < 0.22 ? RIM + 0.06 - late * 2.6 : Math.max(BALL, RIM - 0.51 - (late - 0.22) * 5), HOOPZ);
+    // Wide of the rim there is nothing to hit, so it just drops past.
+    if (Math.abs(miss) > 0.6) return ball.position.set(tx, RIM + 0.06 - late * 3 - late * late * 5, HOOPZ - late * 1.5);
+    ball.position.set(tx + away * late * 1.3, RIM + 0.06 + late * 2.4 - late * late * 7, HOOPZ + late * 0.9);
   }
 
-  // The ball in the air, then dropping through the net or bouncing off.
-  function flying(x, shot, hx, p, late) {
-    const to = shot.aim * REACH;
-    if (p <= 1) {
-      return ball(x, to, HAND + (RIM - 20 - HAND) * p - Math.sin(p * Math.PI) * 280, 1 - 0.55 * p, p * 9);
-    }
-    if (late > 0.5) return;
-    if (shot.points) return ball(x, hx, RIM - 20 + late * 340, 0.45, 9);
-    const away = Math.sign(to - hx) || 1;
-    ball(x, to + away * late * 320, RIM - 20 - late * 500 + late * late * 2000, 0.45, 9 + late * 8 * away);
+  function pose(s, now) {
+    const { p, stand, net, held, thrown, dots } = sides[s], shot = g.shots[s];
+    const age = shot ? now - shot.at : 9, late = age - FLIGHT, made = shot && shot.off < 0.2;
+    const aim = aimOf(s), hx = hoopAt(g, now) * WIDE, px = stance(aim);
+    stand.position.set(hx, 0, HOOPZ);
+
+    // The net stretches as the ball drops through, then swings; a miss just rattles the rim.
+    const swing = made && late > 0 && late < 1.2 ? Math.exp(-late * 3.5) : 0;
+    net.position.set(hx, RIM, HOOPZ);
+    net.scale.set(1 - swing * 0.15, 1 + swing * 0.6 * Math.cos(late * 14), 1 - swing * 0.15);
+    net.rotation.z = swing * 0.3 * Math.sin(late * 17);
+    if (shot && !made && late > 0 && late < 0.5) stand.position.x = net.position.x += Math.sin(late * 70) * 0.03 * (0.5 - late);
+
+    const up = age < 0.45 ? Math.sin(age / 0.45 * Math.PI) : 0; // jump and follow-through
+    const cheer = made && late > 0.1 && late < 1 ? Math.abs(Math.sin((late - 0.1) / 0.9 * Math.PI * 2)) : 0;
+    const sad = shot && !made && late > 0 && late < 1 ? Math.sin(late * Math.PI) : 0;
+    p.stand(now);
+    p.face(sad ? 'ouch' : 'smile');
+    p.root.position.set(px, up * 0.22 + cheer * 0.16, FEET);
+    p.body.rotation.y = -aim * 0.2;
+    p.head.rotation.y = -aim * 0.25 + Math.sin(late * 14) * sad * 0.35;
+    p.head.rotation.x = sad * 0.3 - up * 0.15;
+    p.body.rotation.x = sad * 0.12;
+    p.footL.position.y += up * 0.07; p.footR.position.y += up * 0.03;
+    // Hands are in the player's own space, where -x is their right.
+    const through = age < 0.7 ? Math.sin(Math.min(1, age / 0.3) * Math.PI / 2) * Math.min(1, (0.7 - age) / 0.25) : 0;
+    p.right.position.set(-0.46 + through * 0.08, 1.12 + through * 0.72 + cheer * 0.45 - sad * 0.3, 0.18 + through * 0.22);
+    p.left.position.set(0.4, 0.82 + through * 0.6 + cheer * 0.85 - sad * 0.15, 0.1 + through * 0.3);
+    const [r, u, f] = hands[s];
+    point(p.right, [r, u + 0.3 - through * 0.5, f + through * 0.7]);
+
+    // A new ball pops into the hand when they can shoot again.
+    const fresh = age - FLIGHT - 0.25;
+    held.visible = fresh >= 0;
+    held.position.set(0, BALL + 0.05, 0).applyQuaternion(p.right.quaternion).add(p.right.position);
+    p.root.updateMatrixWorld();
+    p.root.localToWorld(held.position);
+    held.scale.setScalar(Math.min(1, 0.4 + fresh * 5));
+    held.rotation.set(0.5, aim * 1.5, 0.3);
+
+    thrown.visible = false;
+    if (shot) fly(thrown, shot, hx, age);
+    dots.forEach((d, i) => { d.visible = fresh >= 0; arc(d.position, aim, aim * WIDE, 0.03 + (i + (now * 1.5) % 1) * 0.08); });
   }
 
-  function half(x, s, view, now) {
-    scenery(x, view, { horizon: 470, deck: 620, trees: false, center: 0 });
-    x.fillStyle = '#c9774a'; x.beginPath(); x.moveTo(-290, 620); x.lineTo(290, 620); x.lineTo(470, 900); x.lineTo(-470, 900); x.fill();
-    x.strokeStyle = '#fff'; x.lineWidth = 5; x.stroke();
-    x.beginPath(); x.ellipse(0, 690, 130, 36, 0, 0, 7); x.stroke();
-
-    const hx = hoopAt(g, now) * REACH, shot = g.shots[s], age = shot ? now - shot.at : 9, p = age / FLIGHT;
-    const aim = aimOf(s), held = aim * REACH, late = age - FLIGHT;
-    hoop(x, hx, shot, p);
-    buddy(x, { x: held - 120, y: 900, side: s, facing: 'back', scale: 0.62, now, hand: null });
-    x.strokeStyle = COLORS[s]; x.lineWidth = 28; x.lineCap = 'round'; x.beginPath(); x.moveTo(held - 90, 735); x.lineTo(held - 6, HAND); x.stroke();
-    x.fillStyle = SKIN[s]; x.beginPath(); x.arc(held, HAND, 18, 0, 7); x.fill();
-
-    x.fillStyle = COLORS[s];
-    for (let i = 1; i < 8; i++) {
-      const q = i / 10;
-      x.beginPath(); x.arc(held, HAND + (RIM - 20 - HAND) * q - Math.sin(q * Math.PI) * 280, 9 - q * 4, 0, 7); x.fill();
-    }
-    // Behind the rim on the way down, so the rim is drawn over a made ball.
-    if (shot && p <= 1) rim(x, hx);
-    if (shot && age < FLIGHT + 0.5) flying(x, shot, hx, p, late);
-    if (!shot || p > 1) rim(x, hx);
-    if (age > FLIGHT + 0.25) ball(x, held, HAND, 1, aim * 0.8);
-
-    const pop = popups[s], old = pop ? now - pop.at : 9;
-    if (old < 1.1) {
-      const str = pop.points === 3 ? 'Swish! +3' : '+2', y = 460 - old * 60;
-      x.font = "800 72px ui-rounded, system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.lineWidth = 12; x.strokeStyle = INK; x.lineJoin = "round";
-      x.strokeText(str, 0, y); text(x, str, 0, y, 72, COLORS[s]);
-    }
+  // Points pop up beside the hoop.
+  function pop(x, s, now) {
+    const won = popups[s], old = won ? now - won.at : 9;
+    if (old >= 1.1) return;
+    const hx = hoopAt(g, now) * WIDE, str = won.points === 3 ? 'Swish! +3' : '+2';
+    const [px, py] = toStage([hx - (Math.sign(hx) || 1) * 0.75, RIM - 0.35 + old * 0.4, HOOPZ], cam, s);
+    x.font = "800 72px ui-rounded, system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.lineWidth = 14; x.strokeStyle = INK; x.lineJoin = "round";
+    x.strokeText(str, px, py); text(x, str, px, py, 72, COLORS[s]);
   }
 
   return {
@@ -140,7 +169,10 @@ export function create(table) {
       // Before the first begin there is no game yet, so show one standing still.
       const shown = g;
       g ??= newShootout(now);
-      split(x, view, (s, v) => half(x, s, v, now));
+      pose(0, now); pose(1, now);
+      render(scene, [cam, cam], now);
+      x.fillStyle = INK; x.fillRect(796, view.T, 8, view.B - view.T);
+      for (const s of [0, 1]) pop(x, s, now);
       scoreboard(x, g.score, [table.nameOf(0), table.nameOf(1)], Math.max(0, Math.ceil(g.end - clock)));
       g = shown;
     },

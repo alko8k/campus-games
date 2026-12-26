@@ -2,7 +2,7 @@
 import * as THREE from './vendor/three.js';
 export { THREE };
 
-const FILES = ['person', 'bay', 'pong'];
+const FILES = ['person', 'bay', 'pong', 'hoops'];
 const SKIN = ['#f0c39c', '#c68a60'], HAIR = ['#6b3f23', '#2a1f1b'], SHIRT = ['#ffc53d', '#ff6f59'];
 const models = {};
 let renderer, canvas, room, ripples;
