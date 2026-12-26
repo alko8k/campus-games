@@ -203,7 +203,7 @@ export function create(table) {
       const k = ease(unit(push)), side2 = phase === 'aim' ? aimX() : ball ? ball.x0 : 0;
       // It moves out to the side early, so it passes the bowler instead of going through their head.
       const out = ease(unit(k * 2.5));
-      cam.position.set(mix(1.4 + side2 * 0.45, 1.5, out), mix(2.4, 2.15, k), mix(5.3, 2.3, k * k));
+      cam.position.set(mix(mix(1.4 + side2 * 0.45, 1.5, out), 0.75, unit(k * 4 - 3)), mix(2.4, 1.75, k), mix(5.3, -0.6, k));
       cam.lookAt(mix(side2 * 0.2, 0.2, k), mix(0.8, 0.55, k), mix(-2.4, -4.2, k));
       render(scene, [cam], now);
 
