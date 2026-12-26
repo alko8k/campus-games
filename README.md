@@ -21,6 +21,8 @@ Plain JavaScript, with no build step.
 
 Phones connect straight to the computer with [PeerJS](https://peerjs.com), which uses its free public server to introduce them.
 
+Working on it with others? Start with [HANDOFF.md](HANDOFF.md).
+
 ## Test
 
     for t in *test.mjs; do node $t; done
