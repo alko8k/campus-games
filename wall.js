@@ -11,7 +11,7 @@ const TURN = { up: 0, right: 1, down: 2, left: 3 };
 const RISE = 0.36, BIG = 1.25, FLOOR = 0.3, HEIGHT = 12, TOWER = 4.2, YAW = 0.36, REACHING = 0.32;
 const HANDS = 1.55 * BIG; // hand holds, above the feet
 // Where the badge sits from the climber's feet.
-const BADGE = { up: [0, 3.05], left: [-1.25, 1.55], right: [1.25, 1.55], down: [1.15, 0.45] };
+const BADGE = { up: [0, 2.62], left: [-1.25, 1.55], right: [1.25, 1.55], down: [1.15, 0.45] };
 
 const clamp = v => Math.min(1, Math.max(0, v));
 const smooth = v => v * v * (3 - 2 * v);
@@ -172,7 +172,7 @@ export function create(table) {
 
     const zoom = smooth(clamp(party - 0.6)), y = base + 0.75, far = 6.9 - 1.1 * zoom;
     cam.position.set(wx + dir * far * Math.sin(YAW), y, far * Math.cos(YAW));
-    cam.lookAt(wx, y + 0.6 + 0.25 * zoom, 0);
+    cam.lookAt(wx, y + 1.0 - 0.15 * zoom, 0);
     return base;
   }
 
