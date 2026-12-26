@@ -1,0 +1,75 @@
+// Goose chase rules. Pure logic; t is seconds since the round started.
+export const ROUND = 45, CAP = 75, SAFE = 1.2, RECHARGE = 1.2, SLOW = 1.2;
+export const REACH = { time: 0.8, x: 0.45 }; // how soon and how far across a goose can be shooed
+export const SIZE = { goose: 0.3, puddle: 0.33, coffee: 0.3 }; // half widths, where the path runs from -1 to 1
+
+export const distance = t => 6 * t + 0.07 * t * t; // how far everyone has jogged, so it speeds up
+
+function random(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let a = Math.imul(seed ^ (seed >>> 15), seed | 1);
+    a ^= a + Math.imul(a ^ (a >>> 7), a | 61);
+    return ((a ^ (a >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Everything on the path, by the time it reaches the players. Both sides read this one list.
+export function course(seed) {
+  const r = random(seed), items = [];
+  for (let at = 2.5; at < CAP; at += Math.max(0.55, 1.15 - at * 0.012) * (0.85 + r() * 0.3)) {
+    const k = r(), type = k < 0.6 ? 'goose' : k < 0.75 ? 'puddle' : 'coffee';
+    items.push({ at, type, x: r() * 1.7 - 0.85 });
+  }
+  return items;
+}
+
+export function newGame(seed) {
+  const player = () => ({ x: 0, hearts: 3, points: 0, safe: 0, slow: 0, ready: 0, gone: new Map() });
+  return { items: course(seed), coin: seed & 1, t: 0, next: 0, players: [player(), player()], winner: null };
+}
+
+export const total = p => p.points + 3 * p.hearts;
+
+export function flick(g, side, t) {
+  const p = g.players[side];
+  if (g.winner !== null || t < p.ready) return null;
+  p.ready = t + RECHARGE;
+  const i = g.items.findIndex((o, i) => o.type === 'goose' && !p.gone.has(i) && o.at > g.t && o.at - t <= REACH.time && Math.abs(o.x - p.x) < REACH.x);
+  if (i < 0) return { type: 'miss', side };
+  p.gone.set(i, { how: 'shoo', t });
+  p.points += 2;
+  return { type: 'shoo', side };
+}
+
+// Moves both players towards target[side] (-1 to 1) and resolves whatever reaches them by time t.
+export function step(g, t, target) {
+  const events = [];
+  if (g.winner !== null) return events;
+  const dt = Math.max(0, t - g.t);
+  g.t = t;
+  g.players.forEach((p, side) => {
+    const to = Math.max(-1, Math.min(1, target[side]));
+    p.x += (to - p.x) * (1 - Math.exp(-dt * (t < p.slow ? 2 : 14)));
+  });
+  for (; g.next < g.items.length && g.items[g.next].at <= t; g.next++) {
+    const o = g.items[g.next];
+    g.players.forEach((p, side) => {
+      if (p.gone.has(g.next) || Math.abs(o.x - p.x) >= SIZE[o.type]) return;
+      if (o.type === 'goose') {
+        if (t < p.safe) return;
+        p.hearts--;
+        p.safe = t + SAFE;
+      } else if (o.type === 'puddle') p.slow = t + SLOW;
+      else p.points++;
+      p.gone.set(g.next, { how: o.type, t });
+      events.push({ type: o.type, side });
+    });
+  }
+  const [a, b] = g.players, out = !a.hearts || !b.hearts, diff = total(a) - total(b);
+  // Out of hearts loses. Both out, or time up, goes to points; CAP stops an endless tie.
+  if (out && (a.hearts || b.hearts)) g.winner = a.hearts ? 0 : 1;
+  else if (out || (t >= ROUND && diff) || t >= CAP) g.winner = diff > 0 ? 0 : diff < 0 ? 1 : g.coin;
+  if (g.winner !== null) events.push({ type: 'over', side: g.winner });
+  return events;
+}

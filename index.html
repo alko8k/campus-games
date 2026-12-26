@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Campus Games</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="screen" hidden>
+  <canvas id="court" role="img" aria-label="Game"></canvas>
+  <p id="call" role="status"></p>
+  <button id="menu" type="button" hidden>Quit game</button>
+  <button id="sound" type="button" aria-pressed="false">Sound off</button>
+  <section id="panel" aria-labelledby="title">
+    <div>
+      <h1 id="title">Pick a game</h1>
+      <p id="note">Scan with your phone. It becomes your paddle.</p>
+      <ol id="slots"><li></li><li></li></ol>
+      <fieldset id="games"><legend class="small">Game</legend></fieldset>
+      <button id="start">Start</button>
+      <p id="hint" class="small"></p>
+    </div>
+    <div id="join"><div id="qr"></div><p id="link" class="small"></p></div>
+  </section>
+</main>
+<main id="phone" hidden>
+  <form id="enter">
+    <h1>Your phone is your hand</h1>
+    <label for="name">Your name</label>
+    <input id="name" maxlength="12" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" required>
+    <button>Join</button>
+    <p class="small">Allow motion access when your phone asks. Small flicks are enough, so hold on tight.</p>
+  </form>
+  <div id="pad" hidden>
+    <button id="tap" type="button"><strong id="big">Connecting</strong><span id="sub" role="status"></span></button>
+    <div id="settings">
+      <label for="force">Flick needed <output id="felt"></output></label>
+      <input id="force" type="range" min="3" max="14" step="0.5">
+      <button id="mode" type="button"></button>
+    </div>
+  </div>
+</main>
+<script src="vendor/peerjs.min.js"></script>
+<script src="vendor/qrcode.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>

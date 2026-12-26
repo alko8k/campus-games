@@ -1,0 +1,52 @@
+// Sword fight rules. Hits push your rival back along a dock; four in a row and they fall in. Times are in seconds.
+export const EDGE = 4;
+const LAND = 0.1, ROUNDS = 2;
+
+export const newFight = now => ({ phase: 'ready', since: now, push: 0, rounds: [0, 0], attacks: [null, null], stun: [0, 0], open: [0, 0], fell: null, winner: null });
+
+// v is the swing's travel [right, up, forward] in the attacker's own view.
+export function attack(g, s, v, now) {
+  if (g.phase !== 'fight' || g.attacks[s] || now < g.stun[s]) return false;
+  g.attacks[s] = { v, at: now + LAND };
+  g.open[s] = now + 0.35; // cannot guard mid-swing
+  return true;
+}
+
+// A guard works when the blade lies across the path of the swing. The players face each other, so left and right swap.
+export function blocks(v, blade) {
+  const travel = Math.hypot(v[0], v[1]), length = Math.hypot(blade[0], blade[1]);
+  if (travel < 0.2 || length < 0.35) return false;
+  return Math.abs(-v[0] * blade[1] - v[1] * blade[0]) / (travel * length) > 0.65;
+}
+
+export function tick(g, now, blades) {
+  if (g.phase === 'ready' && now - g.since > 1.5) { g.phase = 'fight'; return { type: 'fight' }; }
+  if (g.phase === 'fell' && now - g.since > 2.6) {
+    Object.assign(g, { phase: 'ready', since: now, push: 0, attacks: [null, null], stun: [0, 0], open: [0, 0], fell: null });
+    return { type: 'ready' };
+  }
+  if (g.phase !== 'fight') return null;
+  if (g.attacks[0] && g.attacks[1]) {
+    g.attacks = [null, null];
+    g.stun = [now + 0.4, now + 0.4];
+    return { type: 'clash' };
+  }
+  const s = g.attacks.findIndex(a => a && now >= a.at);
+  if (s < 0) return null;
+  const { v } = g.attacks[s], foe = 1 - s;
+  g.attacks[s] = null;
+  if (now >= g.open[foe] && blocks(v, blades[foe])) {
+    g.stun[s] = g.open[s] = now + 0.8; // the blocker gets a free counter
+    return { type: 'block', side: s, v };
+  }
+  g.stun[s] = now + 0.45;
+  g.stun[foe] = now + 0.25;
+  g.push += s ? -1 : 1;
+  if (Math.abs(g.push) < EDGE) return { type: 'hit', side: s, v };
+  g.rounds[s]++;
+  g.fell = foe;
+  g.since = now;
+  g.phase = 'fell';
+  if (g.rounds[s] === ROUNDS) { g.phase = 'over'; g.winner = s; }
+  return { type: 'fell', side: s, v };
+}

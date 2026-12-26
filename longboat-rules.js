@@ -1,0 +1,58 @@
+// Longboat race rules. Times are in seconds, distances in metres.
+export const PERFECT = 0.09, GOOD = 0.2, LAG = 0.08, LIMIT = 75, GOAL = 110;
+const DRAG = 1.2; // how long a boat takes to lose most of its speed
+
+export const interval = elapsed => Math.max(0.6, 1 - 0.4 * elapsed / 40);
+
+export const newRace = () => ({
+  boats: [0, 1].map(() => ({ d: 0, v: 0, streak: 0, used: -1, seen: 0 })),
+  beats: [], last: null, elapsed: 0, winner: null,
+});
+
+// Starts, or restarts after a pause, the beat. Distances and the race clock are kept.
+export function start(g, now) {
+  g.beats = [now + 1];
+  g.last = now;
+  for (const b of g.boats) Object.assign(b, { v: 0, streak: 0, used: -1, seen: 0 });
+}
+
+function fill(g, t) {
+  while (g.beats.at(-1) < t + 1.5) g.beats.push(g.beats.at(-1) + interval(g.elapsed + g.beats.at(-1) - g.last));
+}
+
+// Returns 'perfect', 'good' or 'off', or null when this beat already has its stroke.
+export function stroke(g, side, now, lag = LAG) {
+  if (g.winner !== null || g.last === null) return null;
+  const t = now - lag, b = g.boats[side];
+  fill(g, t);
+  if (t < g.beats[0] - 0.5) return null;
+  let k = 0;
+  while (k + 1 < g.beats.length && Math.abs(g.beats[k + 1] - t) < Math.abs(g.beats[k] - t)) k++;
+  if (k <= b.used) return null;
+  b.used = k;
+  const off = Math.abs(t - g.beats[k]);
+  if (off > GOOD + 1e-9) { b.streak = 0; b.v *= 0.8; return 'off'; }
+  const perfect = off <= PERFECT + 1e-9;
+  b.v += (perfect ? 1.6 : 1.2) * (1 + 0.05 * Math.min(b.streak++, 8));
+  return perfect ? 'perfect' : 'good';
+}
+
+// Moves the boats. Returns true once, when the race has just been won.
+export function tick(g, now) {
+  if (g.winner !== null || g.last === null) return false;
+  const dt = Math.max(0, now - g.last);
+  fill(g, now);
+  g.elapsed += dt;
+  g.last = now;
+  const fade = Math.exp(-dt / DRAG);
+  for (const b of g.boats) {
+    b.d += b.v * DRAG * (1 - fade);
+    b.v *= fade;
+    // A beat that went by without a stroke ends the streak.
+    for (; g.beats[b.seen] + GOOD + LAG < now; b.seen++) if (b.used < b.seen) b.streak = 0;
+  }
+  const [a, b] = g.boats.map(q => q.d);
+  if (a === b || (Math.max(a, b) < GOAL && g.elapsed < LIMIT)) return false;
+  g.winner = a > b ? 0 : 1;
+  return true;
+}

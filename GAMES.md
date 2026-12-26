@@ -1,0 +1,48 @@
+# Writing a game
+
+Two people share one laptop screen. Each holds an iPhone in one hand, and the phone is their hand. They are sitting in a
+library, so games are played with small wrist movements, rounds last under about 90 seconds, and it must be funny and
+readable at a glance. `pong.js` is the example to copy. Plain JavaScript modules, no libraries, no build step.
+
+A game is two files:
+
+- `<id>-rules.js`: pure logic (no drawing, DOM, sound, or `Date.now()`; time is always passed in, in seconds).
+- `<id>.js`: exports `TITLE`, `HOW` (one short sentence on how to play), optional `PRESS = true`, and `create(table)`.
+
+and one test, `<id>-test.mjs`, run with `node <id>-test.mjs`, using `node:assert`.
+
+`create(table)` returns:
+
+- `begin(now)`: called when play starts, and again after a dropped phone rejoins. Restart the current point, turn or
+  round without losing the score. The 3-2-1 countdown has already happened. Time stops while the game is paused, so a
+  game with a clock only needs to start it the first time.
+- `swing(side, power, travel, now, lag)`: a flick. `power` is 0 to 1. `travel` is a unit vector [right, up, forward]
+  for the direction the phone's top moved, or **null** (touch, mouse and computer players), so pick a sensible default.
+  `lag` is undefined for phones (assume about 0.08 s of delay) and 0 otherwise.
+- `update(now)`: every frame. Also run the computer player here, for any `side` where `table.isCpu(side)` is true. It can
+  change mid-game. It should be beatable but not a pushover.
+- `result()`: null while playing, then `{ winner: 0 or 1, text: 'short score line' }`. Never a tie: play on or break it.
+- `draw(x, now, view)`: draw everything on a 1600 x 900 stage. `view` {L, R, T, B} is the visible area, so fill all of it.
+
+`table` offers:
+
+- `hands[side]`: live unit vector [right, up, forward] for where the top of the phone points. [0,1,0] is upright, [0,0,1]
+  points at the screen, [1,0,0] points right. Tilting and pointing are reliable. The phone's position in the room is not
+  available. Read it fresh each frame (the array entries get replaced). Comfortable wrist range is about 0.5 either way
+  from the resting pose, and people drift, so be forgiving.
+- `aim(side, [r,u,f])`: moves the computer player's hand (smoothed for you). Only use it for computer sides.
+- `isCpu(side)`, `nameOf(side)`.
+- `call(text)`: big announcement across the upper middle of the screen, at about y = 215 to 300, for 1.3 seconds.
+- `say(side, big, small, buzz)`: text on that player's phone. `big` is at most about 14 characters. Send on events only,
+  never every frame.
+- `sound(freq, volume 0-0.4, seconds)`: a short blip. `shake()`: a small screen shake, for big hits.
+
+Drawing helpers in `draw.js` (read it): `scenery`, `split`, `buddy`, `scoreboard`, `fir`, `text`, `COLORS`, `INK`. Side 0 is
+always yellow on the left and side 1 is coral on the right. `scoreboard` uses y 34 to 118. Match pong's flat, friendly look:
+solid shapes, thick ink or white outlines, no gradients or emoji. Every live phone movement should visibly move something
+on screen, because that is the whole point.
+
+Wording: plain, friendly, sentence case. Never use the words UBC, Thunderbirds, Wii or Nintendo, or any logo.
+
+Code style: the shortest code that fully works. No speculative options, wrappers or abstractions. Comment only what the
+code cannot show. 
