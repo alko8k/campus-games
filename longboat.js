@@ -1,11 +1,16 @@
 import { newRace, start, stroke, tick, GOAL, LIMIT, LAG } from './longboat-rules.js';
-import { scenery, text, fir, COLORS, INK, SKIN, HAIR } from './draw.js';
+import { text, COLORS, INK } from './draw.js';
+import { THREE, newScene, bay, person, model, paint, point, camera, render } from './world.js';
 
 export const TITLE = 'Longboat race';
 export const HOW = 'Flick on every drum beat to paddle. First boat to the buoys wins.';
 export const PRESS = true;
 
-const LANES = [500, 735], PX = 40, MID = 760, HALF = 250;
+const LANES = [480, 730]; // screen height of each player's beat ring
+const Z = [-2.7, 1.9], SEATS = [-1.95, -0.85, 0.3, 1.45]; // yellow takes the far lane
+const beam = x => 0.03 + 0.56 * Math.max(0, 1 - (Math.abs(x) / 3) ** 2.4) ** 0.75; // hull half-width, as in longboat.py
+const STROKE = 0.55, AXIS = new THREE.Vector3(1, 0, 0), swept = new THREE.Quaternion();
+const wrap = (v, span) => ((v % span) + span) % span - span / 2;
 const WORDS = { perfect: 'Perfect', good: 'Good', off: 'Off beat' };
 
 export function create(table) {
@@ -36,48 +41,117 @@ export function create(table) {
     if (due) { plan[s] = null; paddle(s, now, 0); }
   }
 
-  function boat(x, s, cx, y, now) {
-    const since = now - paddled[s], sweep = since < 0.4 ? Math.sin(since / 0.4 * Math.PI) : 0;
-    // The paddles tip with the player's real hand.
-    const [right, up, ahead] = hands[s], tilt = Math.max(-1, Math.min(1, Math.atan2(ahead + right, up + 0.6)));
-    const bob = Math.sin(now * 2.5 + s * 2) * 4;
-    x.save();
-    x.translate(cx, y + bob);
-    for (let i = 0; i < 4; i++) {
-      const px = -150 + i * 95, lean = sweep * 14;
-      x.fillStyle = COLORS[s]; x.strokeStyle = INK; x.lineWidth = 4;
-      x.beginPath(); x.roundRect(px - 27 + lean, -62, 54, 70, 24); x.fill(); x.stroke();
-      x.fillStyle = SKIN[(s + i) % 2]; x.beginPath(); x.arc(px + lean, -86, 27, 0, 7); x.fill();
-      x.fillStyle = HAIR[(s + i) % 2]; x.beginPath(); x.arc(px + lean, -90, 29, Math.PI, Math.PI * 1.95); x.fill();
-      x.fillStyle = INK; x.beginPath(); x.arc(px + lean + 14, -86, 4, 0, 7); x.fill();
+  const scene = newScene({ focus: [0, 0, 0], reach: 13 }), cam = camera(35, [0, 4, 11], [0, 1, 0]);
+  bay(scene, { deck: false, sea: 0, firs: [] });
+  const add = (o, x = 0, y = 0, z = 0) => { o.position.set(x, y, z); scene.add(o); return o; };
+  const noShadow = o => (o.traverse(c => { c.castShadow = false; }), o);
+
+  const boats = [0, 1].map(s => {
+    const hull = add(new THREE.Group(), 0, 0, Z[s]);
+    hull.add(paint(model('longboat', 'Canoe'), 'Trim', COLORS[s]));
+    const drum = model('longboat', 'Drum');
+    drum.position.set(2.25, 0.14, 0);
+    hull.add(drum);
+    const crew = SEATS.map((at, i) => {
+      const p = person((s + i) % 2), paddle = paint(model('longboat', 'Paddle'), 'Trim', COLORS[s]);
+      paint(p.root, 'Shirt', COLORS[s]);
+      p.footL.visible = p.footR.visible = false;
+      for (const part of [p.left, p.right, paddle]) noShadow(part);
+      p.root.position.set(at, -0.14, 0);
+      p.root.rotation.y = Math.PI / 2; // facing the way the boat travels
+      paddle.scale.setScalar(0.88);
+      p.right.add(paddle);
+      hull.add(p.root);
+      return p;
+    });
+    return { hull, drum, crew };
+  });
+
+  // Foam trails behind each stern, and droplets for a missed beat.
+  const foams = [0, 1].map(() => Array.from({ length: 14 }, () => {
+    const f = noShadow(model('longboat', 'Foam'));
+    f.traverse(o => { if (o.isMesh) o.material = Object.assign(o.material.clone(), { transparent: true, opacity: 0.75, depthWrite: false }); });
+    return add(f);
+  }));
+  const drops = [0, 1].map(() => Array.from({ length: 24 }, () => add(noShadow(model('longboat', 'Drop')))));
+  const buoys = Array.from({ length: 10 }, () => add(model('longboat', 'Buoy')));
+  const arch = add(model('longboat', 'Arch'));
+  // Low islands with firs, far enough back to drift past slowly.
+  const islands = [[0, -27, 1], [21, -45, 1.4], [44, -31, 0.8], [63, -55, 1.7], [86, -36, 1.1], [108, -48, 1.3]].map(([at, z, size]) => {
+    const isle = new THREE.Group();
+    isle.add(model('longboat', 'Island'));
+    for (const [dx, dz, k] of [[-1.3, 0.2, 0.8], [0.1, -0.5, 1.15], [1.4, 0.3, 0.65]]) {
+      const fir = model('bay', 'Fir');
+      fir.position.set(dx, 0.5, dz); fir.scale.setScalar(k); fir.rotation.y = at + dx;
+      isle.add(fir);
     }
-    // Hull: dark cedar with a raised bow and stern, and the team stripe.
-    x.fillStyle = '#6e4228'; x.strokeStyle = INK; x.lineWidth = 6; x.lineJoin = 'round';
-    x.beginPath(); x.moveTo(-HALF - 20, -55); x.quadraticCurveTo(-HALF + 30, -8, -HALF + 80, -12); x.lineTo(HALF - 80, -12);
-    x.quadraticCurveTo(HALF - 20, -10, HALF + 30, -72); x.quadraticCurveTo(HALF - 10, 46, HALF - 100, 46); x.lineTo(-HALF + 90, 46);
-    x.quadraticCurveTo(-HALF + 10, 40, -HALF - 20, -55); x.fill(); x.stroke();
-    x.fillStyle = COLORS[s]; x.fillRect(-HALF + 50, 6, HALF * 2 - 105, 14);
-    for (let i = 0; i < 4; i++) {
-      const px = -128 + i * 95;
-      x.save();
-      x.translate(px, -38);
-      // Positive angles put the blade behind: a stroke sweeps it from front to back.
-      x.rotate(-tilt * 0.7 * (1 - sweep) + (since < 0.4 ? sweep * (since / 0.2 - 1) * 0.9 : 0));
-      x.fillStyle = '#c99a5b'; x.strokeStyle = INK; x.lineWidth = 3;
-      x.beginPath(); x.roundRect(-5, -22, 10, 90, 5); x.fill(); x.stroke();
-      x.beginPath(); x.ellipse(0, 82, 15, 30, 0, 0, 7); x.fill(); x.stroke();
-      x.fillStyle = SKIN[(s + i) % 2]; x.beginPath(); x.arc(0, 0, 12, 0, 7); x.fill();
-      x.restore();
-    }
-    x.restore();
-    // Wake, and a splash after an off-beat stroke.
-    x.fillStyle = 'rgb(255 255 255 / .6)';
-    const v = g.boats[s].v;
-    for (let i = 0; i < 4; i++) if (v > 0.3) x.fillRect(cx - HALF - 30 - i * 38 - Math.min(v, 5) * 6, y + 30 + (i % 2) * 10, 26, 6);
-    const sp = now - splashed[s];
-    if (sp < 0.6) for (let i = 0; i < 10; i++) {
-      x.beginPath(); x.arc(cx - 160 + i * 36, y + 40 - Math.sin(sp / 0.6 * Math.PI) * (40 + (i * 37) % 50), 9 - sp * 10, 0, 7); x.fill();
-    }
+    isle.scale.setScalar(size);
+    noShadow(isle);
+    add(isle, 0, 0, z);
+    return { isle, at };
+  });
+  let spread = 0, seen = 0;
+
+  // A boat's place on screen: big gaps are squeezed so both always fit and stay large.
+  const place = d => 7 * Math.tanh((d - (g.boats[0].d + g.boats[1].d) / 2) / 7);
+
+  function boat(s, now) {
+    const { hull, drum, crew } = boats[s], v = g.boats[s].v, since = now - paddled[s], p = since / STROKE;
+    const stroking = p >= 0 && p < 1, dip = stroking ? Math.sin(p * Math.PI) : 0;
+    // Weight of the stroke pose over the live phone pose: in quickly, out gently.
+    const w = stroking ? Math.min(1, p * 6, (1 - p) * 3) : 0;
+    const surge = rated[s]?.r !== 'off' && since < 0.7 ? Math.sin(since / 0.7 * Math.PI) * 0.3 : 0;
+    const at = place(g.boats[s].d) + surge;
+    hull.position.set(at, Math.sin(now * 2.3 + s * 2) * 0.035, Z[s]);
+    hull.rotation.z = Math.sin(now * 1.7 + s * 3) * 0.012 + surge * 0.1; // bow lifts on a good stroke
+    hull.rotation.x = Math.sin(now * 1.9 + s) * 0.02;
+    swept.setFromAxisAngle(AXIS, 1.85 + 1.9 * Math.min(1, Math.max(0, (p - 0.1) / 0.8))); // blade forward, down, then back
+    const beat = Math.max(0, 1 - (now - (g.beats[drummed - 1] ?? -9)) / 0.18);
+    drum.scale.set(1 + beat * 0.18, 1 - beat * 0.22, 1 + beat * 0.18);
+    crew.forEach((q, i) => {
+      q.stand(now + i * 0.4);
+      q.face(now - splashed[s] < 0.7 ? 'ouch' : 'smile');
+      q.body.rotation.x = 0.08 + dip * 0.3;
+      q.head.position.z += dip * 0.14;
+      q.head.position.y -= dip * 0.04;
+      q.right.position.set(-(beam(SEATS[i]) + 0.13), 0.9 + dip * 0.06, 0.34 + (stroking ? 0.22 - p * 0.5 : 0));
+      q.left.position.set(-0.12 - dip * 0.2, 0.86 + dip * 0.1, 0.34 + dip * 0.1);
+      point(q.right, hands[s]);
+      q.right.quaternion.slerp(swept, w);
+    });
+    // Wake: puffs are born at the stern and spread as they fall behind.
+    foams[s].forEach((f, i) => {
+      const age = (g.boats[s].d * 0.22 + now * 0.25 + i / foams[s].length) % 1, side = i % 2 ? 1 : -1;
+      f.visible = v > 0.2;
+      f.position.set(at - 2.6 - age * (1.5 + Math.min(v, 5)), 0.02, Z[s] + side * (0.15 + age * 0.9));
+      f.scale.setScalar((1.5 - age) * Math.min(1, v / 2.5));
+    });
+    const sp = (now - splashed[s]) / 0.7;
+    drops[s].forEach((o, i) => {
+      o.visible = sp >= 0 && sp < 1;
+      const k = (i * 0.618) % 1, side = i % 4 ? 1 : -1;
+      o.position.set(at + SEATS[i % 4] + 0.5 + (k - 0.5) * 2.4 * sp, Math.sin(sp * Math.PI) * (0.5 + k * 1.1), Z[s] + side * (0.75 + sp * (0.3 + k * 0.6)));
+      o.scale.setScalar(1.1 - sp * 0.7);
+    });
+  }
+
+  function world(now) {
+    const ds = g.boats.map(b => b.d), travelled = (ds[0] + ds[1]) / 2, lead = Math.max(...ds);
+    for (const s of [0, 1]) boat(s, now);
+    buoys.forEach((b, i) => {
+      b.position.set(wrap(i * 7 - travelled, 70), Math.sin(now * 3 + i * 2) * 0.04, -0.4);
+      b.rotation.z = Math.sin(now * 2 + i) * 0.1;
+    });
+    arch.position.x = place(lead) + 3.1 + GOAL - lead; // the leading bow reaches it exactly at the finish
+    for (const { isle, at } of islands) isle.position.x = wrap(at - travelled, 130);
+    // The camera sits to the side, a little above and ahead, and eases out as the gap grows.
+    const dt = Math.min(0.1, Math.max(0, now - seen));
+    seen = now;
+    spread += (Math.abs(place(ds[0])) - spread) * (1 - Math.exp(-dt * 2.5));
+    const far = (spread + 5) / 0.47;
+    cam.position.set(-0.6 + far * 0.26, 0.6 + far * 0.3, far * 0.96);
+    cam.lookAt(-0.6, 0.5 + far * 0.11, -0.4);
+    render(scene, [cam], now);
   }
 
   function beatRing(x, s, y, now) {
@@ -132,34 +206,8 @@ export function create(table) {
       const gap = Math.abs(g.boats[0].d - g.boats[1].d);
       return { winner: g.winner, text: `Won by ${gap < 0.1 ? 'a nose' : `${gap.toFixed(1)} metres`}` };
     },
-    draw(x, now, view) {
-      scenery(x, view, { horizon: 330, deck: null });
-      const { L, R } = view, cam = (g.boats[0].d + g.boats[1].d) / 2;
-      // Far shore and waves scroll past as the boats move.
-      const wrap = (v, span) => ((v % span) + span) % span;
-      for (let i = 0; i < 3; i++) {
-        const ix = L - 200 + wrap(i * 800 - cam * 8, R - L + 500);
-        x.fillStyle = '#2f6b57'; x.beginPath(); x.ellipse(ix, 345, 150, 22, 0, 0, 7); x.fill();
-        for (const [dx, s] of [[-70, 0.45], [0, 0.65], [65, 0.5]]) fir(x, ix + dx, 340, s);
-      }
-      x.fillStyle = 'rgb(255 255 255 / .28)';
-      for (let i = 0; i < 36; i++) {
-        const y = 390 + (i % 9) * 60, wx = L - 100 + wrap(i * 377 - cam * (14 + (y - 390) * 0.06), R - L + 200);
-        x.fillRect(wx, y, 60, 5);
-      }
-      for (let i = 0; i < 16; i++) {
-        const bx = L + wrap(i * 160 - cam * PX, Math.ceil((R - L) / 160) * 160);
-        if (bx < R) { x.fillStyle = i % 2 ? '#fff' : '#ff9d2e'; x.beginPath(); x.arc(bx, 620, 8, 0, 7); x.fill(); }
-      }
-      const finish = MID + HALF + (GOAL - cam) * PX;
-      if (finish < R + 40) for (let y = 390; y < 860; y += 58) {
-        x.fillStyle = '#ff9d2e'; x.beginPath(); x.arc(finish, y + Math.sin(now * 3 + y) * 3, 22, 0, 7); x.fill();
-        x.strokeStyle = '#fff'; x.lineWidth = 5; x.stroke();
-      }
-      for (const s of [0, 1]) {
-        const cx = Math.max(540, Math.min(1270, MID + (g.boats[s].d - cam) * PX));
-        boat(x, s, cx, LANES[s], now);
-      }
+    draw(x, now) {
+      world(now);
       if (g.winner === null) for (const s of [0, 1]) beatRing(x, s, LANES[s], now);
       progress(x);
     },
