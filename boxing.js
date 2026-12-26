@@ -194,8 +194,8 @@ export function create(table) {
       cams.forEach((c, s) => {
         const f = ahead(s), lean = shown[s] * 0.14, d = fall[s], punchIn = Math.max(0, extension(s, now)) * 0.07;
         // Own right is +z for side 0; leaning left (-1) slides the view left with the body.
-        c.position.set(-f * (APART + 1.4 + d * 0.5 - punchIn), FLOOR + 2.04 + d * 0.5, f * (1.28 + lean));
-        c.lookAt(f * APART, FLOOR + 1.3 - d * 0.35, f * (-0.15 + lean * 0.6));
+        c.position.set(-f * (APART + 1.6 + d * 0.5 - punchIn), FLOOR + 2.5 + d * 0.5, f * (1.5 + lean));
+        c.lookAt(f * APART, FLOOR + 1.3 - d * 0.35, f * (-0.05 + lean * 0.6));
       });
       for (const half of [0, 1]) for (const s of [0, 1]) burst(half, s, now);
       render(scene, cams, now);
