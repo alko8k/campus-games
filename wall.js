@@ -1,19 +1,69 @@
 import { TOP, LIMIT, DIRS, readDir, newRace, arrow, flick, tick } from './wall-rules.js';
-import { scenery, split, buddy, scoreboard, fir, text, COLORS, INK, SKIN } from './draw.js';
+import { scoreboard, text, COLORS, INK } from './draw.js';
+import { THREE, newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
 
 export const TITLE = 'Climb the wall';
 export const HOW = 'Flick the way the arrow points. First to the top wins.';
 
-const RISE = 90, FEET = 770, SIZE = 0.7;
 const NAME = { up: 'Up', left: 'Left', right: 'Right', down: 'Dip' };
 const TURN = { up: 0, right: 1, down: 2, left: 3 };
-// Where the next hold sits, relative to the climber's feet.
-const HOLD = { up: [20, -405], left: [-165, -250], right: [165, -250], down: [135, -55] };
+// Metres. A step is RISE of height; BIG is the climber's size; FLOOR is the top of the crash mat.
+const RISE = 0.36, BIG = 1.25, FLOOR = 0.3, HEIGHT = 12, TOWER = 4.2, YAW = 0.36, REACHING = 0.32;
+const HANDS = 1.55 * BIG; // hand holds, above the feet
+// Where the badge sits from the climber's feet.
+const BADGE = { up: [0, 3.05], left: [-1.25, 1.55], right: [1.25, 1.55], down: [1.15, 0.45] };
+
+const clamp = v => Math.min(1, Math.max(0, v));
+const smooth = v => v * v * (3 - 2 * v);
+const pop = v => 1 + 2.7 * (v - 1) ** 3 + 1.7 * (v - 1) ** 2; // overshoots, then settles
+// Hands and feet alternate: side h (0 left, 1 right) holds the highest level of its own parity.
+const level = (step, h) => ((step - h) % 2 === 0 ? step : step - 1);
 
 export function create(table) {
   const { isCpu, nameOf, say, hands } = table, g = newRace((Math.random() * 2 ** 32) | 0);
   const shown = [0, 0], cpuAt = [null, null], reach = [{ at: -9 }, { at: -9 }], slipped = [false, false];
-  let clock = 0, last = null;
+  const limbs = [0, 1].map(() => [{ hand: -1, foot: 0 }, { hand: 0, foot: 0 }]); // eased levels
+  const badged = [{ step: -1, at: 0 }, { step: -1, at: 0 }];
+  let clock = 0, last = null, wonAt = null;
+
+  const scene = newScene({ sun: [3, 8, 9], focus: [0, 2, 0], reach: 9 });
+  bay(scene);
+  const sun = scene.children.find(o => o.isDirectionalLight), sunFrom = sun.position.clone().sub(sun.target.position);
+  const put = (part, x, y, z) => { const m = model('wall', part); m.position.set(x, y, z); scene.add(m); return m; };
+
+  const towers = [0, 1].map(s => {
+    const wx = s ? TOWER : -TOWER, dir = s ? -1 : 1;
+    for (let y = 0; y < HEIGHT; y += 3) put('Wall', wx, y, 0);
+    put('Top', wx, HEIGHT, 0);
+    put('Mat', wx, 0, 0);
+    // The holds the climber uses, then a scatter of others out to the sides.
+    for (let i = -1; i <= TOP; i++) {
+      const side = Math.abs(i % 2) ? 1 : -1, kind = n => `Hold${'ABCD'[(n + 4) % 4]}`;
+      if (FLOOR + HANDS + i * RISE < HEIGHT - 0.2) put(kind(i), wx + side * 0.42 * BIG, FLOOR + HANDS + i * RISE - 0.05, 0).rotation.z = side * 0.3;
+      if (i > 0) put(kind(i + 2), wx + side * 0.17 * BIG, FLOOR + i * RISE - 0.09, 0).scale.setScalar(0.85);
+    }
+    for (let i = 0; i < 46; i++) {
+      const h = put(`Hold${'ABCD'[(i * 3 + s) % 4]}`, wx + (i % 2 ? 1 : -1) * (1.02 + ((i * 37) % 11) * 0.065), 0.55 + i * 0.245, 0);
+      h.rotation.z = i * 2.4;
+      h.scale.setScalar(0.8 + ((i * 7) % 5) * 0.09);
+    }
+
+    const p = person(s);
+    p.root.scale.setScalar(BIG);
+    scene.add(p.root);
+    const flag = paint(model('wall', 'Flag'), 'Flag', COLORS[s]), prize = paint(put('Flag', wx + 1.45, HEIGHT, -0.5), 'Flag', COLORS[s]);
+    flag.visible = false;
+    flag.scale.setScalar(0.55); // the hand is already scaled up
+    p.right.add(flag);
+    const badge = paint(put('Badge', wx, 0, 0), 'Badge', COLORS[s]);
+    badge.rotation.order = 'YXZ';
+    badge.userData.only = s;
+    badge.traverse(o => { o.castShadow = o.receiveShadow = false; });
+    let disc;
+    badge.traverse(o => { if (o.isMesh && o.material.name === 'Badge') disc = o.material; });
+    const cam = camera(45, [wx, 1.2, 7], [wx, 1.8, 0]);
+    return { p, flag, prize, badge, disc, cam, wx, dir };
+  });
 
   const cue = s => {
     const d = arrow(g, g.p[s].step);
@@ -42,10 +92,10 @@ export function create(table) {
     if (g.winner !== null) finish();
   }
 
-  function arrowBadge(x, d, cx, cy, r, color) {
+  function arrowChip(x, d, cx, cy, r) {
     x.save();
     x.translate(cx, cy);
-    x.fillStyle = color; x.beginPath(); x.arc(0, 0, r, 0, 7); x.fill();
+    x.fillStyle = '#fff'; x.beginPath(); x.arc(0, 0, r, 0, 7); x.fill();
     x.strokeStyle = INK; x.lineWidth = r * 0.1; x.stroke();
     x.rotate(TURN[d] * Math.PI / 2);
     x.scale(r / 70, r / 70);
@@ -55,71 +105,78 @@ export function create(table) {
     x.restore();
   }
 
-  function flag(c, now) {
-    c.rotate(Math.sin(now * 9) * 0.35);
-    c.fillStyle = '#fff'; c.fillRect(-5, -190, 10, 200);
-    c.fillStyle = '#c2342d'; c.beginPath(); c.moveTo(5, -188);
-    c.quadraticCurveTo(60, -180 + Math.sin(now * 12) * 16, 115, -158); c.lineTo(5, -122); c.fill();
+  // Poses one climber and their camera and badge. Returns how high they are.
+  function climb(s, now, k) {
+    const { p, flag, prize, badge, disc, cam, wx, dir } = towers[s], me = g.p[s];
+    const won = g.winner === s, slip = now < me.until;
+    const party = won ? now - wonAt : 0;
+    const up = won && me.step === TOP ? smooth(clamp((party - 0.15) / 0.6)) : 0; // the last heave onto the platform
+    const turn = won ? smooth(clamp((party - (up ? 0.7 : 0.15)) / 0.5)) : 0;
+
+    shown[s] += (me.step - shown[s]) * k;
+    const t = clamp((now - reach[s].at) / REACHING), arc = Math.sin(t * Math.PI), went = reach[s].dir;
+    const drop = slip ? Math.sin(clamp((me.until - now) / 0.6) * Math.PI) * 0.3 : 0;
+    const climbY = FLOOR + Math.max(0, shown[s] - 1) * RISE;
+    const base = climbY + (HEIGHT - climbY) * up;
+    const swing = slip ? Math.sin(now * 11) : 0;
+    const sway = !slip && went === 'left' ? -0.2 * arc : !slip && went === 'right' ? 0.2 * arc : 0;
+    const dip = went === 'down' && !slip ? arc * 0.22 : 0;
+    const jump = turn >= 1 && up ? Math.abs(Math.sin(party * 5)) * 0.18 : 0;
+
+    p.stand(now);
+    p.root.position.set(wx + sway + swing * 0.14, base - drop - dip + jump + Math.sin(up * Math.PI) * 0.4, 0.5 - 0.65 * up);
+    p.root.rotation.set(0, Math.PI * (1 - turn), swing * 0.16);
+    const stretch = slip || won ? 0 : arc * (went === 'down' ? -0.1 : 0.12);
+    p.root.scale.set(BIG * (1 - stretch * 0.6), BIG * (1 + stretch), BIG * (1 - stretch * 0.6));
+
+    const low = me.step % 2 === 0 ? 1 : 0; // the hand that is free
+    const [r, u] = hands[s];
+    [p.left, p.right].forEach((hand, h) => {
+      const l = limbs[s][h], sx = h ? -1 : 1; // the model's own x
+      const toHand = level(me.step, h), toFoot = Math.max(0, level(me.step, h));
+      l.hand += (toHand - l.hand) * k; l.foot += (toFoot - l.foot) * k;
+      const lift = Math.min(1, Math.abs(toHand - l.hand) / 2); // how far this limb still has to travel
+      const y = (FLOOR + HANDS + l.hand * RISE - 0.05 - base + drop) / BIG;
+      if (h === low && !slip) hand.position.set(sx * (0.64 + lift * 0.1) - r * 0.28, 1.14 + (u - 0.6) * 0.5 + lift * 0.3, 0.1);
+      else hand.position.set(sx * (0.52 + lift * 0.15), Math.min(1.75, Math.max(0.9, y)), 0.34 - lift * 0.25);
+      if (slip && h === low) hand.position.set(sx * 0.65, 0.95 + Math.sin(now * 22) * 0.3, 0);
+      hand.scale.setScalar(1.35);
+      if (h === 1 || h === low) point(hand, hands[s]);
+
+      const foot = h ? p.footR : p.footL, fy = (FLOOR + l.foot * RISE - base) / BIG;
+      foot.position.x = sx * 0.17;
+      foot.position.y += Math.min(0.34, Math.max(0, fy)) + lift * 0.1;
+      foot.position.z += 0.12 - lift * 0.15;
+      if (slip) { foot.position.y = 0.45 + Math.sin(now * 20 + h * 3) * 0.14; foot.position.z = -0.05; foot.rotation.x = Math.sin(now * 20 + h * 3) * 0.8; }
+      if (won) { // stand up, then wave
+        hand.position.lerp(spot.set(sx * 0.46, h ? 1.2 : 1.35 + Math.sin(party * 9 + h) * 0.12, 0.22), turn);
+        if (up) foot.position.lerp(spot.set(sx * 0.11, 0.42, 0), up);
+      }
+    });
+    p.head.rotation.x = won ? 0 : went === 'down' && !slip ? arc * 0.3 : -0.22; // looking up the wall
+    p.head.rotation.y = slip ? 2.4 * smooth(clamp((now - reach[s].at) / 0.2)) : won ? p.head.rotation.y : -r * 0.2;
+    p.face(slip ? 'ouch' : 'smile');
+
+    flag.visible = won && turn > 0.5;
+    prize.visible = !won;
+    if (won) p.right.rotation.set(0, 0, Math.sin(party * 7) * 0.45);
+
+    // The badge for the next move.
+    if (badged[s].step !== me.step) Object.assign(badged[s], { step: me.step, at: now });
+    const d = arrow(g, me.step), [bx, by] = BADGE[d];
+    const size = g.winner !== null || me.step >= TOP ? 0 : (0.4 + 0.6 * pop(clamp((now - badged[s].at) / 0.35))) * (1 + Math.sin(now * 8) * 0.04);
+    badge.position.set(wx + bx, climbY + by, 0.75);
+    badge.rotation.set(0, dir * YAW, -TURN[d] * Math.PI / 2);
+    badge.scale.setScalar(size * 1.05);
+    disc.color.set(slip ? '#8d9bac' : COLORS[s]);
+
+    const zoom = smooth(clamp(party - 0.6)), y = base + 0.75, far = 6.9 - 1.1 * zoom;
+    cam.position.set(wx + dir * far * Math.sin(YAW), y, far * Math.cos(YAW));
+    cam.lookAt(wx, y + 0.6 + 0.25 * zoom, 0);
+    return base;
   }
 
-  function paint(x, s, view, now) {
-    const p = g.p[s], h = shown[s], down = h * RISE, won = g.winner === s;
-    const wide = view.R - view.L;
-    scenery(x, view, { horizon: 430 + h * 9, deck: null, center: 0 });
-    const ground = FEET + down;
-    for (const [cx, size] of [[-345, 1.1], [-270, 0.8], [285, 0.9], [355, 1.2]]) fir(x, cx, FEET - 20 + h * 24, size);
-    x.fillStyle = '#d3a878'; x.fillRect(view.L, ground - 15, wide, Math.max(0, view.B - ground + 15));
-
-    const lip = FEET - TOP * RISE + down - 330; // top edge of the wall on screen
-    x.fillStyle = '#a9743f'; x.fillRect(-220, lip, 440, ground - lip);
-    x.strokeStyle = '#7d5228'; x.lineWidth = 4;
-    for (let px = -132; px < 200; px += 88) { x.beginPath(); x.moveTo(px, lip); x.lineTo(px, ground); x.stroke(); }
-    x.strokeStyle = INK; x.lineWidth = 8; x.strokeRect(-220, lip, 440, ground - lip);
-    x.fillStyle = '#7d5228'; x.fillRect(-235, lip - 18, 470, 30);
-    // Old holds scroll past, so the climb is easy to see.
-    for (let i = 0; i <= TOP; i++) {
-      const y = FEET - i * RISE + down - 40;
-      if (y < lip + 40 || y > view.B + 20 || y > ground - 20) continue;
-      x.fillStyle = i % 5 ? '#5b4030' : '#fff3cf';
-      for (const px of [((i * 97) % 150) - 180, ((i * 61) % 150) + 30]) { x.beginPath(); x.ellipse(px, y, 26, 14, (i % 3) - 1, 0, 7); x.fill(); }
-      if (i && !(i % 5)) text(x, i, -196, y - 34, 30, '#fff3cf');
-    }
-    if (!won) {
-      const top = lip - 18;
-      x.save(); x.translate(130, top); flag(x, 0); x.restore();
-    }
-
-    const slip = now < p.until, feet = FEET - (p.step - h) * RISE;
-    const [r, u] = hands[s], grab = Math.max(0, 1 - (now - reach[s].at) / 0.25);
-    let hand = [75 + r * 110, -350 - (u - 0.6) * 130];
-    if (grab && reach[s].dir) {
-      const to = HOLD[reach[s].dir];
-      hand = hand.map((v, i) => v + (to[i] / SIZE - v) * grab);
-    }
-    const other = [-80, -400], wobble = slip ? Math.sin(now * 40) * 9 : 0;
-    x.save();
-    x.translate(wobble, feet);
-    x.scale(SIZE, SIZE);
-    for (const [from, to] of [[-45, other], [45, hand]]) {
-      x.lineCap = 'round';
-      for (const [w, color] of [[36, INK], [26, SKIN[s]]]) { x.strokeStyle = color; x.lineWidth = w; x.beginPath(); x.moveTo(from, -285); x.lineTo(...to); x.stroke(); }
-    }
-    x.fillStyle = '#5b4030'; x.beginPath(); x.roundRect(-105, -6, 210, 30, 15); x.fill(); // foothold
-    buddy(x, { x: 0, y: 0, side: s, facing: 'back', now, hand, other, hold: won ? c => flag(c, now) : undefined });
-    x.restore();
-
-    if (g.winner !== null) {
-      if (won) text(x, 'Winner!', 0, 190, 72, COLORS[s]);
-      return;
-    }
-    const d = arrow(g, p.step), [hx, hy] = HOLD[d];
-    const beat = 1 + Math.sin(now * 8) * 0.05;
-    arrowBadge(x, d, hx, FEET + hy, 72 * beat, slip ? '#8d9bac' : COLORS[s]);
-    text(x, slip ? 'Slip!' : NAME[d], hx, FEET + hy + (d === 'down' ? -100 : 104), 44, '#fff');
-    x.fillStyle = 'rgb(16 36 62 / .75)'; x.beginPath(); x.roundRect(-150, 134, 300, 92, 46); x.fill();
-    text(x, 'Then', -82, 181, 36);
-    for (const k of [1, 2]) if (p.step + k < TOP) arrowBadge(x, arrow(g, p.step + k), -60 + k * 78, 180, 34, '#fff');
-  }
+  const spot = new THREE.Vector3();
 
   return {
     begin(now) {
@@ -148,13 +205,35 @@ export function create(table) {
     },
     result: () => (g.winner === null ? null : { winner: g.winner, text: `${g.p[g.winner].step} steps to ${g.p[1 - g.winner].step}` }),
     draw(x, now, view) {
-      // Ease the camera towards each climber.
       const k = 1 - Math.exp(-Math.min(0.1, now - (last ?? now)) * 12);
       last = now;
-      for (const s of [0, 1]) shown[s] += (g.p[s].step - shown[s]) * k;
-      split(x, view, (s, half) => paint(x, s, half, now));
+      if (g.winner !== null) wonAt ??= now;
+      const high = [0, 1].map(s => climb(s, now, k));
+      sun.target.position.y = (high[0] + high[1]) / 2 + 1;
+      sun.position.copy(sun.target.position).add(sunFrom);
+      render(scene, towers.map(t => t.cam), now);
+
+      for (const s of [0, 1]) {
+        const { badge, cam, wx } = towers[s], me = g.p[s], mid = 400 + s * 800;
+        if (g.winner !== null) {
+          if (g.winner === s) outlined(x, 'Winner!', mid, 190, 72, COLORS[s]);
+          continue;
+        }
+        if (me.step >= TOP) continue;
+        const d = arrow(g, me.step), [lx, ly] = toStage([badge.position.x, badge.position.y - 0.62, badge.position.z], cam, s);
+        outlined(x, now < me.until ? 'Slip!' : NAME[d], lx, ly, 44);
+        x.fillStyle = 'rgb(16 36 62 / .75)'; x.beginPath(); x.roundRect(mid - 150, 134, 300, 92, 46); x.fill();
+        text(x, 'Then', mid - 82, 181, 36);
+        for (const j of [1, 2]) if (me.step + j < TOP) arrowChip(x, arrow(g, me.step + j), mid - 60 + j * 78, 180, 34);
+      }
+      x.fillStyle = INK; x.fillRect(796, view.T, 8, view.B - view.T);
       const left = g.start === null ? LIMIT : Math.max(0, Math.ceil(LIMIT - (clock - g.start)));
       scoreboard(x, g.p.map(p => p.step), [nameOf(0), nameOf(1)], left);
     },
   };
+}
+
+function outlined(x, str, cx, cy, size, color = '#fff') {
+  text(x, str, cx, cy + size * 0.08, size, INK);
+  text(x, str, cx, cy, size, color);
 }
