@@ -129,6 +129,12 @@ export function create(table) {
   // Points pop up beside the hoop.
   function pop(x, s, now) {
     const won = popups[s], old = won ? now - won.at : 9;
+    if (g.streak[s] >= 2) {
+      const cx = s * 800 + 400;
+      x.fillStyle = INK;
+      x.beginPath(); x.roundRect(cx - 138, 132, 276, 46, 18); x.fill();
+      text(x, g.streak[s] === 2 ? 'Next basket +1' : `${g.streak[s]} in a row  •  +1`, cx, 156, 26, COLORS[s]);
+    }
     if (old >= 1.1) return;
     const hx = hoopAt(g, now) * WIDE, str = won.str;
     const [px, py] = toStage([hx - (Math.sign(hx) || 1) * 0.75, RIM - 0.35 + old * 0.4, HOOPZ], cam, s);
