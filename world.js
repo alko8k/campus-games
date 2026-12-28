@@ -223,17 +223,28 @@ export function toStage(at, cam, half) {
 }
 
 // Behind the menu: two friends waving on the dock.
-let menu;
+let menu, liveHands;
+export function lobbyHands(hands, slots) {
+  liveHands = hands.map((d, s) => slots[s] ? d : null);
+}
 export function drawMenu(now) {
   if (!menu) {
     const scene = newScene({ reach: 4 }), people = [person(0), person(1)];
     bay(scene);
-    people.forEach((p, s) => { p.root.position.set(s ? 2.25 : -2.25, 0, 0.4); p.root.rotation.y = s ? -0.35 : 0.35; scene.add(p.root); });
-    menu = { scene, people, cam: camera(34, [0, 1.5, 6.2], [0, 1.05, 0]) };
+    people.forEach((p, s) => { p.root.position.set(s ? 1.05 : -1.05, 0, 0.4); p.root.rotation.y = s ? -0.35 : 0.35; scene.add(p.root); });
+    menu = { scene, people, cam: camera(34, [0, 1.5, 5.2], [0, 1.33, 0]) };
   }
   menu.people.forEach((p, s) => {
     p.stand(now);
     const hand = s ? p.left : p.right, sway = Math.sin(now * 5 + s);
+    if (liveHands?.[s]) {
+      const [x,y,z] = liveHands[s];
+      hand.position.set((s ? 0.34 : -0.34) + x * 0.27, 0.93 + y * 0.38, z * 0.38);
+      p.head.rotation.y = x * .55;
+      p.head.rotation.x = -y * .22;
+      point(hand, liveHands[s]);
+      return;
+    }
     hand.position.y += 0.62; hand.position.x += s ? 0.08 : -0.08; hand.rotation.z = sway * 0.35;
   });
   render(menu.scene, [menu.cam], now);

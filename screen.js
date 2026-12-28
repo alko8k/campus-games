@@ -3,7 +3,7 @@ import { hub } from './play/hub.js';
 import { GAMES } from './games.js';
 import { drawStage } from './draw.js';
 import { outfit } from './play/wardrobe.js';
-import { load, dress, prepare, quality } from './world.js';
+import { load, dress, prepare, quality, lobbyHands } from './world.js';
 
 const $ = id => document.getElementById(id);
 const DEFAULT = ['Player 1', 'Player 2'];
@@ -162,7 +162,7 @@ export async function start() {
 
   function render() {
     const result = game?.result(), joined = slots.filter(Boolean).length;
-    $('panel').hidden = !!game && !paused && !result;
+    $('join').hidden = $('panel').hidden = !!game && !paused && !result;
     $('level').hidden = joined === 2;
     $('menu').hidden = !playing();
     slots.forEach((p, i) => {
@@ -324,6 +324,7 @@ export async function start() {
       }
     }
     shake = Math.max(0, shake - dt * 5);
+    if (!game) lobbyHands(hands, slots);
     drawStage($('court'), clock, still.matches ? 0 : shake, game);
     requestAnimationFrame(frame);
   }

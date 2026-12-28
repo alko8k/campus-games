@@ -1,0 +1,20 @@
+#panel { display:block; width:min(420px,43vw); top:50%; left:22px; translate:0 -50%; padding:24px; box-shadow:0 16px 54px #11254045; scrollbar-width:thin }
+#panel h1 { font-size:clamp(28px,3.5vw,42px); overflow-wrap:anywhere }
+#panel #note { margin:8px 0 12px; font-size:16px }
+#panel #slots { display:flex; flex-wrap:wrap; gap:12px; margin:8px 0 }
+#slots li { font-size:14px; gap:6px }
+#slots li::before { width:16px; height:16px }
+#games { margin:0 -5px 10px; max-height:36vh; scrollbar-width:thin }
+#options { gap:5px; margin-bottom:10px }
+#options :is(button,select) { font-size:14px }
+#hint { font-size:14px; margin-top:10px; min-height:0 }
+#join { position:absolute; top:20px; right:20px; width:clamp(174px,17vw,250px); padding:12px; background:white; border-radius:20px; box-shadow:0 8px 32px #11254038 }
+#link { font-size:12px }
+#screen:has(#panel:not([hidden])) #stage { width:calc(100% - min(420px,43vw) - 22px); left:auto }
+#screen:has(#panel:not([hidden])) #menu { left:auto; right:148px }
+@media (max-width:780px) {
+  #panel { width:54vw; left:8px; padding:14px }
+  #games { grid-template-columns:1fr }
+  #join { width:36vw; right:8px; top:8px }
+  #screen:has(#panel:not([hidden])) #stage { width:46vw; top:18% }
+}
