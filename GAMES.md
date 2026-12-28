@@ -36,14 +36,14 @@ and one test, `<id>-test.mjs`, run with `node <id>-test.mjs`, using `node:assert
 - `views`: which players this screen shows. `[0]` or `[1]` fills the screen with that player's view, `[0, 1]` splits it.
 - `random()`: use this, not `Math.random`, for anything that changes the result. `Math.random` is fine for looks and the computer.
 - `delay`: online, how many seconds late a rival's input can arrive. Wait this much longer before you call a swing missed.
-
-Online, both laptops run the same game from the same inputs (`sync.js`), so a game must give the same result on both: change
-the state only in `swing` and `update`, use the `now` you are given, and never let `draw` change anything they read.
 - `isCpu(side)`, `nameOf(side)`.
 - `call(text)`: big announcement across the upper middle of the screen, at about y = 215 to 300, for 1.3 seconds.
 - `say(side, big, small, buzz)`: text on that player's phone. `big` is at most about 14 characters. Send on events only,
   never every frame.
 - `sound(freq, volume 0-0.4, seconds)`: a short blip. `shake()`: a small screen shake, for big hits.
+
+Online, both laptops run the same game from the same inputs (`sync.js`), so a game must give the same result on both: change
+the state only in `swing` and `update`, use the `now` you are given, and never let `draw` change anything they read.
 
 ## Drawing
 
