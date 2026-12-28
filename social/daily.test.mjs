@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { match } from './history.js';
+import { challenge } from './daily.js';
+const games = { wall:{}, pong:{} };
+const t = Date.UTC(2026,5,8);
+const {kind, resets} = challenge(games, [], t);
+assert.notEqual(challenge(games, [], resets).kind, kind);
+assert.equal(challenge(games, [], resets - 1).kind, kind);
+const a = match({names:['Ana', 'Computer'], cpu:[false,true], kind, winner:0}, t);
+const b = {...a, winner:1};
+assert.deepEqual(challenge(games, [a,a,b], t).winners, ['Ana']);
+assert.deepEqual(challenge(games, [a], resets).winners, []);
