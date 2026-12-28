@@ -28,12 +28,13 @@ export function create(table) {
     const p = g.players[side], notes = plan[side];
     const ahead = g.items.map((o, i) => ({ ...o, i })).filter(o => o.at > g.t && o.at < g.t + 1.1 && !p.gone.has(o.i));
     for (const o of ahead) if (!notes.has(o.i)) notes.set(o.i, Math.random());
-    const seen = ahead.filter(o => notes.get(o.i) > 0.15);
+    const skill = table.difficulty ?? 1;
+    const seen = ahead.filter(o => notes.get(o.i) > 0.15 / skill);
     let to = seen.find(o => o.type === 'coffee')?.x ?? p.x * 0.8;
     const danger = seen.find(o => o.type === 'goose' && Math.abs(o.x - to) < 0.45);
     if (danger) to = danger.x + (danger.x > 0 ? -0.6 : 0.6);
     table.aim(side, [to * TILT, Math.sqrt(1 - (to * TILT) ** 2), 0]);
-    if (seen.some(o => o.type === 'goose' && o.at - g.t < 0.5 && Math.abs(o.x - p.x) < REACH.x && notes.get(o.i) > 0.55)) swing(side, 0.5, null, now);
+    if (seen.some(o => o.type === 'goose' && o.at - g.t < 0.5 && Math.abs(o.x - p.x) < REACH.x && notes.get(o.i) > 0.55 / skill)) swing(side, 0.5, null, now);
   }
 
   // One campus path, shared: both jog the same course. Only the runner and the things on the path differ per half.
