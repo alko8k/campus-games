@@ -108,7 +108,9 @@ export function create(table) {
     const hop = hurt < 0.45 ? Math.sin(hurt / 0.45 * Math.PI) * 0.45 : 0;
     me.stand(now);
     me.root.position.set(p.x * X, Math.abs(Math.cos(step)) * 0.09 + hop, 0);
-    me.root.rotation.set(0, Math.PI, tilt * 0.45); // facing away, leaning into the turn
+    const skid = t < p.slow ? Math.sin((p.slow - t) * 14) : 0;
+    me.root.rotation.set(-hop * 0.4, Math.PI + skid * 0.4, tilt * 0.45 + skid * 0.26 + hop * 0.8);
+    me.head.scale.set(1 + hop * 0.4, 1 - hop * 0.32, 1 + hop * 0.3); // facing away, leaning into the turn
     me.root.visible = !(t < p.safe && Math.floor(now * 12) % 3 === 0);
     me.body.rotation.x = 0.14;
     me.head.position.z += 0.09;
@@ -117,14 +119,14 @@ export function create(table) {
       foot.position.y += Math.max(0, d * Math.cos(step)) * 0.22;
       foot.rotation.x = -d * swayed * 0.55;
     }
-    me.left.position.set(0.44, 0.82 - swayed * 0.05 + hop * 0.5, 0.05 - swayed * 0.24);
-    me.right.position.set(-0.47 - wave * 0.2, 1.02 + wave * 0.32, 0.12 + wave * 0.2);
+    me.left.position.set(0.44, 0.82 - swayed * 0.05 + hop * 1.8 + Math.abs(skid) * 0.44, 0.05 - swayed * 0.24);
+    me.right.position.set(-0.47 - wave * 0.2, 1.02 + wave * 0.32 + hop * 1.1, 0.12 + wave * 0.2);
     point(me.right, [r * 1.5, u + 0.1, f * 0.6]);
     me.right.rotateZ(Math.sin(wave * 6) * 1.2);
     // After a hit, look back over the shoulder so the face shows.
     const look = hurt < 1.1 ? Math.min(1, hurt * 7, (1.1 - hurt) * 5) : 0;
     me.head.rotation.y += look * 2.7;
-    me.face(look ? 'ouch' : 'smile');
+    me.face(look || skid ? 'ouch' : 'smile');
     cam.position.set(p.x * X * 0.45, 2.7 + (hurt < 0.4 ? Math.sin(hurt * 60) * (0.4 - hurt) * 0.25 : 0), 4.3);
   }
 
