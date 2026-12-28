@@ -4,7 +4,14 @@ const $ = id => document.getElementById(id);
 const COLORS = ['#ffc53d', '#ff6f59'];
 
 export function start(code) {
-  const hand = makeHand(), flick = makeFlick();
+  const hand = makeHand();
+  let flick = makeFlick();
+  function center() {
+    hand.calibrate();
+    flick = makeFlick();
+    $('felt').textContent = 'centered';
+  }
+  $('center').onclick = center;
   let peer, conn, lastHeard = 0, retry, side = null, full = false;
   let touch = false, sawMotion = false, sentAim = 0, swingOnPress = false;
   try { $('name').value = localStorage.name || ''; $('force').value = localStorage.flick || 5; } catch { $('force').value = 5; }
@@ -13,7 +20,9 @@ export function start(code) {
   const send = m => conn?.open && conn.send(m);
 
   function setTouch(on) {
+    if (touch !== on) flick = makeFlick();
     touch = on;
+    $('center').disabled = on;
     $('mode').textContent = on ? 'Use motion instead' : 'Use touch instead';
     $('force').disabled = on;
   }
@@ -47,7 +56,7 @@ export function start(code) {
       say("You're in", 'Watch the big screen');
     } else if (m.t === 'full') { full = true; say('Game is full', 'Tap to try again when someone leaves'); }
     else if (m.t === 'game') swingOnPress = m.press;
-    else if (m.t === 'cal') hand.calibrate();
+    else if (m.t === 'cal') center();
     else if (m.t === 'say') { say(m.big, m.sub); if (m.buzz) navigator.vibrate?.(m.buzz); }
   }
 
