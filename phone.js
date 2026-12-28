@@ -108,6 +108,7 @@ export function start(code) {
       $('guide').textContent = m.how;
       if (m.t === 'game') $('settings').open = false;
     }
+    if (m.t === 'unlocks') syncLook.unlock(m.unlocked);
     if (m.t === 'probe') send({ t: 'echo', at: m.at });
     if (m.t === 'you') {
       side = m.side;

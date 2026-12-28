@@ -1,5 +1,6 @@
 import { lagEstimate } from './play/inputs.js';
 import { demo } from './play/demo.js';
+import { install } from './social/index.js';
 import { party } from './play/party.js';
 import { hub } from './play/hub.js';
 import { GAMES } from './games.js';
@@ -61,6 +62,7 @@ export async function start() {
       slots[s] = people[s] || null;
       if (s < 2) dress(s, outfit(slots[s]?.look, api.unlocks?.(nameOf(s))));
       send(s, {t:'you', side:s});
+      refreshLook(s);
     });
     api.emit('roster', snapshot());
   }
@@ -125,7 +127,7 @@ export async function start() {
       else if (m.t === 'pick' && s >= 0) series.pick(s, m.id);
       else if (m.t === 'look' && s >= 0) {
         slots[s].look = m.look;
-        if (s < 2) dress(s, outfit(m.look, api.unlocks?.(nameOf(s))));
+        refreshLook(s);
       }
       else if (m.t === 'ready' && s >= 0 && !playing()) {
         slots[s].ready = !slots[s].ready;
@@ -153,6 +155,7 @@ export async function start() {
     reserved.delete(seat);
     slots[s] = { conn, seat, name: name || DEFAULT[s], heard: Date.now() };
     conn.send({ t: 'you', side: s });
+    refreshLook(s);
     api.emit('roster', snapshot());
     if (paused && !reserved.size) begin(false);
     else if (playing() && !paused && s < 2) send(s, { t: 'game', press: !!GAMES[kind].PRESS, how: GAMES[kind].HOW });
@@ -384,7 +387,13 @@ export async function start() {
     requestAnimationFrame(frame);
   }
 
-  // Install lobby controls before the first render.
+  function refreshLook(s) {
+    const unlocked = api.unlocks?.(nameOf(s)) || [];
+    send(s, { t: 'unlocks', unlocked });
+    if (s < 2) dress(s, outfit(slots[s]?.look, unlocked));
+  }
+  window.addEventListener('campus-unlocks', () => slots.forEach((_, s) => refreshLook(s)));
+  install(api);
   render();
   host();
   requestAnimationFrame(frame);

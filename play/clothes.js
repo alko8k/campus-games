@@ -34,7 +34,19 @@ export function clothes(p, look, team) {
     for (const s of [-1,1]) piece(head,ink,[s*.097,.285,.28],[1,1,1],rim);
     piece(head,ink,[0,.285,.295],[.046,.014,.012],block);
   }
-  if (look.hat) {
+  if (look.pin) {
+    for (let i=0;i<5;i++) {
+      const a = i * 2 * Math.PI / 5;
+      piece(body, '#ffbf24', [.092 + Math.sin(a)*.021,.37 + Math.cos(a)*.021,.21], [.012,.032,.011],block).rotation.z = -a;
+    }
+  }
+  if (look.hat === 3) {
+    piece(head,'#ffbf24',[0,.57,0],[.31,.065,.3]);
+    for (let i=0;i<8;i++) {
+      const a = Math.PI * i / 4;
+      piece(head,'#ffbf24',[.24*Math.cos(a),.63,.24*Math.sin(a)],[.052,.105,.052]);
+    }
+  } else if (look.hat) {
     const goose = look.hat === 2;
     piece(head,goose ? white : team,[0,.514,0],[.342,.19,.332]);
     piece(head,goose ? '#ff9527' : team,[0,.476,.294],[.237,.033,.175]);
