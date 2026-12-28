@@ -21,15 +21,14 @@ iPhone is a hand. Small wrist movements, one hand only, sound off by default. iP
 
 ## In progress
 
-Codex PRs: shared host, phone, motion, world and lobby work is grouped under play/*.
-Game changes build on harder. New games use extras/ and social features use social/.
-Keep game-specific work out of shared files and merge parent PRs before children.
+Related PRs are independent by file. #75 adds extras/ and registers them in games.js.
+#76 targets harder and includes the boxing reconnect fix. #77 adds the iOS client.
 
 ## Next
 
 - Try all eight games on real iPhones, then tune how hard a flick must be (`motion.js`, and `LAG` in `pong-rules.js`).
-- An iPhone app version of the controller. The owner has an Apple developer account.
-- Sign-in for students only, with guests allowed in a student's game.
+- Verify the native controller on a physical phone and test campus Wi-Fi.
+- Optional campus sign-in requires the school gateway in social/README.md.
 
 ## Known gaps
 
@@ -39,6 +38,7 @@ Keep game-specific work out of shared files and merge parent PRs before children
 
 ## Done
 
+- Codex: party modes, lobby, wardrobe, controller tools, environments and Clubhouse (#74).
 - Claude: hand tracking, game picker, ping pong, sword fight, basketball, bowling, boxing, longboat race, goose chase, wall climb.
 - Claude: every game in 3D with Blender models, on the shared stage in `world.js`.
 

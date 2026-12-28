@@ -37,6 +37,30 @@ Edit its script in `models/`, then run it with Blender's Python to rebuild the `
 
 ## Status
 
-Eight games: ping pong, sword fight, basketball, bowling, boxing, longboat race, goose chase and wall climb.
-A new one only needs its own files plus one line in `games.js`.
-None of it has been tried on real iPhones yet, so flick feel (`motion.js`, and `LAG` in `pong-rules.js`) may need tuning.
+The picker lists all installed titles. Original games use individual GLBs, loaded on demand.
+The optional split-screen games in #75 reuse the dock. CPU difficulty and touch swipes
+are read by games that support them, including the upgrades in #76.
+
+## Play together
+
+- **Quick match** records one result. Press Rematch to go again. Practice repeats without saving results.
+- **Campus Cup** draws five games. The losing player picks the next game from the remaining pool
+  on their phone or the laptop. First to three wins. At 2–2, wait for green and flick first.
+- **Four-player bracket** runs two semifinals and a final. Pick the mode before connecting phones
+  three and four. **King of the hill** rotates the challenger after each match with three or four phones.
+  Two people play at once. Keep waiting phones connected.
+- **Preview** runs a demonstration without recording a match. Try Low graphics on a slower laptop.
+- **Controller settings** has a three-flick calibration, touch mode, left-handed layout and My player.
+  Customize your character while on the dock. Tap Ready to signal the host. Recenter when the aim drifts.
+  If a phone disconnects, reopen the same tab. The laptop can release the seat by continuing without it.
+- **Clubhouse** has history, share cards, badges, rivalries and daily challenges.
+  Results stay in the tab unless you choose to save them. Campus accounts, weekly rankings and online
+  draws require the [optional service and school sign-in](social/README.md). Guests need no account.
+
+## Additional checks
+
+Use Node 24.2 or newer for the optional campus service tests. From the repository root run
+`node --test *test.mjs play/*test.mjs social/*test.mjs`. For the optional games also run
+`node --test extras/*test.mjs extras/*/*test.mjs`.
+
+Real iPhone motion, campus connectivity and physical camera scanning still need hardware testing.

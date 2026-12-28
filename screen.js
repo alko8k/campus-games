@@ -169,6 +169,11 @@ export async function start() {
     if (s < 2 && playing() && slots[s].seat) reserved.set(slots[s].seat, s);
     slots[s] = null;
     if (s < 2) dress(s, {});
+    else if (s === 2 && slots[3]) {
+      slots[2] = slots[3];
+      slots[3] = null;
+      send(2, { t:'you', side:2 });
+    }
     if (playing() && s < 2) paused = true;
     api.emit('roster', snapshot());
     render();
@@ -197,7 +202,7 @@ export async function start() {
     });
     $('options').hidden = $('games').hidden = paused;
     $('title').textContent = paused ? 'Paused' : result ? `${result.names[result.winner]} wins` : 'Pick a game';
-    $('note').textContent = paused ? 'A phone dropped out. Scan again to pick up where you left off.'
+    $('note').textContent = paused ? 'A phone dropped out. Reopen its original tab to reconnect, or continue without it.'
       : result ? result.text : 'Scan with your phone. It becomes your hand.';
     $('start').textContent = paused ? 'Continue without it' : joined === 2 ? 'Play' : 'Play the computer';
     $('hint').textContent = GAMES[kind].HOW + (joined ? '' : ' No phone? Move the pointer to aim and click to swing.');

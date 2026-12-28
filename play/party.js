@@ -55,6 +55,11 @@ export function party(api) {
       streak = name === lastWinner ? streak + 1 : 1;
       lastWinner = name;
     }
+    // Keep the match result but abandon an incomplete bracket if a waiting phone left.
+    if ((mode.value === 'four' && count() < 4) || (mode.value === 'hill' && count() < 3)) {
+      reset();
+      return;
+    }
     next = rotation(mode.value, round, winner, count());
     round++;
     if (mode.value === 'cup' && !champion) api.select(pool[0]);
