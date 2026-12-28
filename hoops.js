@@ -139,7 +139,7 @@ export function create(table) {
   return {
     begin(now) {
       if (!g) g = newShootout(now);
-      else g.shots = [null, null];
+      // A resume keeps both in-flight shots on the paused match clock.
       clock = now; cpuAt = null;
       for (const s of [0, 1]) say(s, 'Shoot!', 'Tilt to aim, flick to shoot');
     },
@@ -173,7 +173,7 @@ export function create(table) {
       render(scene, [cam, cam], now);
       x.fillStyle = INK; x.fillRect(796, view.T, 8, view.B - view.T);
       for (const s of [0, 1]) pop(x, s, now);
-      scoreboard(x, g.score, [table.nameOf(0), table.nameOf(1)], Math.max(0, Math.ceil(g.end - clock)));
+      scoreboard(x, g.score, [table.nameOf(0), table.nameOf(1)], Math.max(0, Math.ceil(g.end - (shown ? clock : now))));
       g = shown;
     },
   };
