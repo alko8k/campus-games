@@ -2,7 +2,8 @@ import { lagEstimate } from './play/inputs.js';
 import { hub } from './play/hub.js';
 import { GAMES } from './games.js';
 import { drawStage } from './draw.js';
-import { load } from './world.js';
+import { outfit } from './play/wardrobe.js';
+import { load, dress } from './world.js';
 
 const $ = id => document.getElementById(id);
 const DEFAULT = ['Player 1', 'Player 2'];
@@ -95,6 +96,10 @@ export async function start() {
         p.probe = null;
       }
       else if (m.t === 'join' && s < 0) join(conn, typeof m.seat === 'string' && m.seat.length <= 64 ? m.seat : '', String(m.name ?? '').trim().slice(0, 12));
+      else if (m.t === 'look' && s >= 0) {
+        slots[s].look = m.look;
+        dress(s, outfit(m.look, api.unlocks?.(nameOf(s))));
+      }
       else if (m.t === 'ready' && s >= 0 && !playing()) {
         slots[s].ready = !slots[s].ready;
         render();
@@ -132,6 +137,7 @@ export async function start() {
     if (s < 0) return;
     if (playing() && slots[s].seat) reserved.set(slots[s].seat, s);
     slots[s] = null;
+    dress(s, {});
     if (playing()) paused = true;
     api.emit('roster', snapshot());
     render();

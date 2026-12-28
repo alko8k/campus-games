@@ -1,3 +1,4 @@
+import { closet } from './play/wardrobe.js';
 import { swipe, sensitivity } from './play/inputs.js';
 import { makeHand, makeFlick } from './motion.js';
 
@@ -41,6 +42,8 @@ export function start(code) {
   try { handed(localStorage.lefty === 'true'); } catch { handed(false); }
   const say = (big, sub = '') => { $('big').textContent = big; $('sub').textContent = sub; };
   const send = m => conn?.open && conn.send(m);
+
+  const syncLook = closet(send);
 
   function setTouch(on) {
     if (touch !== on) flick = makeFlick();
@@ -101,6 +104,7 @@ export function start(code) {
     if (m.t === 'probe') send({ t: 'echo', at: m.at });
     if (m.t === 'you') {
       side = m.side;
+      syncLook();
       send({ t: 'mode', touch });
       $('pad').style.setProperty('--mine', COLORS[side]);
       say("You're in", 'Watch the big screen');

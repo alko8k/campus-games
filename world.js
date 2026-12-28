@@ -5,6 +5,19 @@ export { THREE };
 const FILES = ['person', 'bay', 'pong', 'hoops', 'longboat', 'bowling', 'geese', 'wall', 'boxing', 'sword'];
 const SKIN = ['#f0c39c', '#c68a60'], HAIR = ['#6b3f23', '#2a1f1b'], SHIRT = ['#ffc53d', '#ff6f59'];
 const models = {};
+const looks = [{}, {}];
+export function dress(s, look) {
+  if (JSON.stringify(looks[s]) === JSON.stringify(look)) return;
+  looks[s] = look;
+  if (menu) {
+    const old = menu.people[s], next = person(s);
+    next.root.position.copy(old.root.position);
+    next.root.rotation.copy(old.root.rotation);
+    menu.scene.remove(old.root);
+    menu.scene.add(next.root);
+    menu.people[s] = next;
+  }
+}
 let renderer, canvas, room, ripples, lastSun;
 
 export async function load(target, files = FILES) {
@@ -111,10 +124,15 @@ export function bay(scene, { deck = true, sea = -1.2, turn = 0, firs = [[-8.5, -
 // A player. They face +Z; turn with root.rotation.y. Move head, body, left, right, footL and footR freely each frame.
 export function person(side) {
   const root = model('person');
-  paint(root, 'Skin', SKIN[side]); paint(root, 'Hair', HAIR[side]); paint(root, 'Shirt', SHIRT[side]);
+  const look = looks[side] || {};
+  const skin = [SKIN[side], '#ffe0cc', '#f8b789', '#da945f', '#b97851', '#824628', '#563329'];
+  const hair = [HAIR[side], '#201c29', '#713823', '#f2bc62', '#be426b', '#137f80'];
+  paint(root, 'Skin', skin[look.skin] || SKIN[side]); paint(root, 'Hair', hair[look.color] || HAIR[side]); paint(root, 'Shirt', SHIRT[side]);
   const part = n => root.getObjectByName(n);
-  part(side ? 'HairA' : 'HairB').visible = false;
-  part(side ? 'HairB' : 'HairA').name = 'Hair';
+  const curls = look.hair ? look.hair === 2 : side === 1;
+  part(curls ? 'HairA' : 'HairB').visible = false;
+  part(curls ? 'HairB' : 'HairA').name = 'Hair';
+  part('Hair').visible = look.hair !== 3;
   const head = part('Head');
   for (const n of ['Smile', 'Ouch', 'Hair']) head.attach(part(n)); // so the face and hair turn with the head
   const p = { root, head, body: part('Body'), left: part('HandL'), right: part('HandR'), footL: part('FootL'), footR: part('FootR') };
