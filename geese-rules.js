@@ -16,18 +16,23 @@ function random(seed) {
 
 // Everything on the path, by the time it reaches the players. Both sides read this one list.
 export function course(seed) {
+  const route = (seed >>> 0) % 3;
   const r = random(seed), items = [];
   for (let at = 2.5; at < CAP; at += Math.max(0.42, 1 - at * 0.014) * (0.85 + r() * 0.3)) {
     const k = r(), type = k < 0.6 ? 'goose' : k < 0.75 ? 'puddle' : 'coffee';
     const boost = type === 'coffee' && k > 0.88 ? (k > 0.94 ? 'shield' : 'refill') : null;
-    items.push({ at, type, boost, giant: type === 'goose' && at > 5 && k < 0.1, x: r() * 1.7 - 0.85 });
+    const lane = r() * 1.7 - 0.85;
+    // A zigzag through the quad, or pockets of coffee alongside a winding shore.
+    const x = route === 1 ? 0.42 * Math.sign(Math.sin(at)) + lane * 0.57
+      : route === 2 ? 0.45 * Math.sin(at * 0.8) + lane * 0.6 : lane;
+    items.push({ at, type, boost, giant: type === 'goose' && at > 5 && k < 0.1, x });
   }
   return items;
 }
 
 export function newGame(seed) {
   const player = () => ({ x: 0, hearts: 3, points: 0, safe: 0, slow: 0, ready: 0, gone: new Map() });
-  return { items: course(seed), coin: seed & 1, t: 0, next: 0, players: [player(), player()], winner: null };
+  return { route: (seed >>> 0) % 3, items: course(seed), coin: seed & 1, t: 0, next: 0, players: [player(), player()], winner: null };
 }
 
 export const total = p => p.points + 3 * p.hearts;

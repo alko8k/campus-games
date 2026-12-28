@@ -19,3 +19,9 @@ for (const boost of ['shield', 'refill']) {
   rules.step(g, 1, [0, 0]);
   assert.deepEqual(g.players.map(p => p.hearts), [3, 2]);
 }
+
+for (let seed = 0; seed < 9; seed++) {
+  const g = rules.newGame(seed);
+  assert.equal(g.route, seed % 3);
+  assert(g.items.every(o => Math.abs(o.x) <= 1));
+}

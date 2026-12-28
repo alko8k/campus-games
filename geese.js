@@ -40,7 +40,8 @@ export function create(table) {
   // One campus path, shared: both jog the same course. Only the runner and the things on the path differ per half.
   const scene = newScene({ focus: [0, 0, -7], reach: 11 });
   bay(scene, { deck: false, sea: -0.6, firs: [] });
-  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(300, 90), new THREE.MeshStandardMaterial({ color: '#5f9e5a', roughness: 1 }));
+  const route = ['Cedar walk', 'Library quad', 'Shore trail'][g.route];
+  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(g.route === 2 ? 8 : 300, 90), new THREE.MeshStandardMaterial({ color: ['#5f9e5a', '#d5b38b', '#e0c590'][g.route], roughness: 1 }));
   lawn.rotation.x = -Math.PI / 2; lawn.position.set(0, -0.05, -40); lawn.receiveShadow = true;
   scene.add(lawn);
 
@@ -54,6 +55,23 @@ export function create(table) {
   }
   for (let k = 0; k < 10; k++) scroll(model('geese', 'Tile'), 0, k * 10, 100).traverse(o => { o.castShadow = false; });
   for (let k = 0; k < 24; k++) for (const d of [-1, 1]) {
+    if (g.route === 2 && d === 1) continue;
+    if (g.route === 1 && k % 3 !== 0) {
+      if (k % 3 === 1) continue;
+      const hall = new THREE.Group();
+      const brick = new THREE.MeshStandardMaterial({ color: '#aa6048' });
+      const glass = new THREE.MeshStandardMaterial({ color: '#bce5f3' });
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(4, 5, 8), brick);
+      wall.position.y = 2.5;
+      hall.add(wall);
+      for (const y of [1.4, 3.5]) {
+        const pane = new THREE.Mesh(new THREE.BoxGeometry(4.05, 1.1, 7.6), glass);
+        pane.position.y = y;
+        hall.add(pane);
+      }
+      scroll(hall, d * 7, k * 4, 96);
+      continue;
+    }
     const far = k % 2, f = scroll(model('bay', 'Fir'), d * (3.7 + far * 3 + (k * 7 % 5) * 0.25), k * 4 + (d > 0 ? 2 : 0), 96, k * d);
     f.scale.setScalar(0.75 + (k * 3 % 4) * 0.13 + far * 0.35);
   }
@@ -174,7 +192,7 @@ export function create(table) {
     begin(now) {
       if (start === null) start = now;
       else for (const p of g.players) p.safe = now - start + 1.2;
-      table.call('Run! Angry geese!');
+      table.call(`${route} • Run!`);
       for (const s of [0, 1]) say(s, 'Run!', 'Tilt to dodge, flick to shoo');
     },
     swing,
