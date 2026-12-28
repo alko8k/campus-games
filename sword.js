@@ -205,6 +205,7 @@ export function create(table) {
         return table.sound(900, 0.35, 0.15);
       }
       if (e.type === 'block') {
+        if (isCpu(foe)) cpu[foe].hit = now + 0.5 / (table.difficulty ?? 1);
         flash = { type: 'block', at: now, side: s };
         if (e.perfect) { table.call('Perfect parry!'); table.shake(); }
         say(foe, e.perfect ? 'Perfect parry!' : 'Blocked!', 'Now cut back', 60);
@@ -212,7 +213,8 @@ export function create(table) {
         return table.sound(1100, 0.3, 0.1);
       }
       flash = { type: 'hit', at: now, side: s, v: e.v };
-      say(s, 'Hit!', '', 40);
+      if (e.counter) table.call('Counter!');
+      say(s, e.counter ? 'Counter!' : 'Hit!', '', 40);
       say(foe, 'Ouch', '', 150);
       table.shake();
       table.sound(200, 0.4, 0.15);
@@ -231,6 +233,13 @@ export function create(table) {
         for (const s of [0, 1]) trailOf(x, side, s, now);
         effects(x, side, now);
       });
+      for (const s of [0, 1]) {
+        const left = g.counterUntil[s] - now;
+        if (left <= 0 || g.phase !== 'fight') continue;
+        const cx = s ? 1200 : 400;
+        x.fillStyle = INK; x.fillRect(cx - 128, 750, 256, 18);
+        x.fillStyle = COLORS[s]; x.fillRect(cx - 124, 754, 248 * left / 0.95, 10);
+      }
       scoreboard(x, g.rounds, [nameOf(0), nameOf(1)]);
       const w = 440 / (EDGE * 2), edge = 800 + g.push * w;
       x.fillStyle = INK; x.beginPath(); x.roundRect(572, 128, 456, 34, 17); x.fill();
