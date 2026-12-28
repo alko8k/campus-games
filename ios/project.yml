@@ -1,0 +1,23 @@
+name: CampusController
+options:
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  CampusController:
+    type: application
+    platform: iOS
+    sources:
+      - Controller
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: games.campus.controller
+        PRODUCT_NAME: CampusController
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Campus Controller
+        INFOPLIST_KEY_NSCameraUsageDescription: Scan the join code shown by Campus Games.
+        INFOPLIST_KEY_NSMotionUsageDescription: Send wrist movements to your selected game as controller input.
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
