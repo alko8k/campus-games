@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import { simulate } from '../play.mjs';
+import { rules, house, travel } from './rules.js';
+const p=rules.player();
+const [x,power]=house(0);
+rules.flick(p,0,[x,0],power);
+rules.step(p,travel,0,[0]);
+assert.equal(p.score,3);
+rules.flick(p,3,[0,0],0.5);
+rules.step(p,3.1,0.1,[1]);
+assert(p.stone.curl>0);
+simulate(rules);
