@@ -1,3 +1,4 @@
+import { cardActions } from './card.js';
 import { achievements, badgeView } from './achievements.js';
 import { dailyView } from './daily.js';
 import { rivalsView } from './rivals.js';
@@ -32,6 +33,7 @@ function historyView({ log, api, render, notify, clear }) {
         const row = element('li'), m = log.records[--end];
         row.append(element('strong', m.names[m.winner] + ' beat ' + m.names[1 - m.winner]),
           element('p', [api.games[m.kind]?.TITLE || m.kind, m.text, new Date(m.at).toLocaleString()].join(' · ')));
+        cardActions(row, m, api.games[m.kind]?.TITLE || m.kind, notify);
         list.append(row);
       }
       more.hidden = !end;
