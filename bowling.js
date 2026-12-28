@@ -40,7 +40,7 @@ export function create(table) {
   const aimX = () => clamp(hands[side][0] * 2);
 
   function throwBall(s, power, travel, now, x0 = aimX()) {
-    if (phase !== 'aim' || s !== side || (travel && Math.abs(travel[0]) > 0.85)) return;
+    if (phase !== 'aim' || s !== side || (travel && !table.touch?.(s) && Math.abs(travel[0]) > 0.85)) return;
     // A flick can disturb the aim. Use the guide from just before release.
     const guide = !isCpu(side) && travel && !table.touch?.(side) && guides.findLast(v => v.at <= now - 0.1);
     ball = { x0: guide ? guide.x : x0, curve: guide ? guide.curve : curve(), power, t0: now, T: 1.7 - power * 0.9 };
@@ -247,8 +247,12 @@ export function create(table) {
         text(x, earned ? '★  Trick shot!' : `★  ${objective}`, 800, 824, 32, COLORS[side]);
       }
       for (const s of [0, 1]) text(x, '★'.repeat(stars[s].size), s ? 1250 : 300, 208, 28, COLORS[s]);
+      x.fillStyle = '#10243e';
+      for (const center of [300, 1250]) {
+        x.beginPath(); x.roundRect(center - 205, 132, 410, 58, 20); x.fill();
+      }
       text(x, surface.name, 1250, 160, 30, '#fff');
-      text(x, `${nameOf(side)}'s turn`, 300, 160, 34, COLORS[side]);
+      text(x, `${nameOf(side)}'s turn`, 300, 160, 34, COLORS[side], 'center', 382);
     },
   };
 }

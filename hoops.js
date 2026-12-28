@@ -16,9 +16,9 @@ export function create(table) {
   let celebrateUntil = 0, g = null, clock = 0, warned = false, cpuAt = null, cpuError = 0;
 
   function swing(side, power, travel, now) {
-    if (!g || (travel && Math.abs(travel[0]) > 0.75)) return;
+    if (!g || (travel && !table.touch?.(side) && Math.abs(travel[0]) > 0.75)) return;
     // Flicking disturbs the aim, so use where the hand pointed just before.
-    const before = history[side].findLast(h => h.at <= now - 0.1);
+    const before = travel && !table.touch?.(side) && history[side].findLast(h => h.at <= now - 0.1);
     if (!shoot(g, side, before ? before.aim : aimOf(side), now)) return;
     table.sound(500 + power * 200, 0.25);
   }

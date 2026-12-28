@@ -205,9 +205,9 @@ export function create(table) {
     if (r && now - r.now < 0.6) {
       const word = r.bonus ? 'Crew boost!' : WORDS[r.r];
       x.strokeStyle = INK; x.lineWidth = 8; x.lineJoin = 'round';
-      text(x, '', 0, 0, 44); // sets the font for the outline
-      x.strokeText(word, 140, y + 82);
-      text(x, word, 140, y + 82, 44, r.r === 'off' ? '#fff' : COLORS[s]);
+      text(x, '', 0, 0, 36); // sets the font for the outline
+      x.strokeText(word, 350, y + 52);
+      text(x, word, 350, y + 52, 36, r.r === 'off' ? '#fff' : COLORS[s]);
     }
   }
 
