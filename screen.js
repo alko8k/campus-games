@@ -41,6 +41,7 @@ export async function start() {
   const send = (s, m) => slots[s]?.conn.open && slots[s].conn.send(m);
   const both = m => { send(0, m); send(1, m); };
   const table = {
+    get difficulty() { return Number($('level').value); },
     hands, isCpu, nameOf, call, sound, touch: s => !!slots[s]?.touch,
     say: (s, big, sub = '', buzz = 0) => send(s, { t: 'say', big, sub, buzz }),
     aim: (s, d) => (targets[s] = d), // the computer's hand
@@ -162,6 +163,7 @@ export async function start() {
   function render() {
     const result = game?.result(), joined = slots.filter(Boolean).length;
     $('panel').hidden = !!game && !paused && !result;
+    $('level').hidden = joined === 2;
     $('menu').hidden = !playing();
     slots.forEach((p, i) => {
       const li = $('slots').children[i];
