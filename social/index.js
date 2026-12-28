@@ -1,10 +1,10 @@
-import { badgeView } from './achievements.js';
+import { achievements, badgeView } from './achievements.js';
 import { dailyView } from './daily.js';
 import { rivalsView } from './rivals.js';
 import { journal, match } from './history.js';
 
 import { element, button } from './ui.js';
-import { playerView } from './profiles.js';
+import { profiles, playerView } from './profiles.js';
 
 function historyView({ log, api, render, notify, clear }) {
   const section = element('section');
@@ -54,6 +54,13 @@ export function install(api) {
   styles.href = new URL('club.css', import.meta.url).href;
   document.head.append(styles);
   const log = journal(() => localStorage);
+  const refreshRewards = () => {
+    const rewards = new Map(profiles(log.records).map(p => [
+      p.name, achievements(p).filter(a => a.earned && a.reward).map(a => a.reward),
+    ]));
+    api.unlocks = name => rewards.get(name)?.slice() || [];
+    window.dispatchEvent(new Event('campus-unlocks'));
+  };
   const dialog = element('dialog', undefined, 'cg-club');
   dialog.setAttribute('aria-label', 'Clubhouse');
   const header = element('header'), nav = element('nav'), body = element('div'), status = element('p');
@@ -70,7 +77,7 @@ export function install(api) {
   const club = {
     api, log, render, pages, dialog,
     notify: text => { status.textContent = text; },
-    clear: () => {},
+    clear: refreshRewards,
   };
   function render() {
     nav.replaceChildren();
@@ -86,11 +93,13 @@ export function install(api) {
     }
     body.replaceChildren(pages.get(selected)(club));
   }
+  refreshRewards();
   api.panel.append(button('Clubhouse', () => { render(); dialog.showModal(); }));
   api.on('start', () => dialog.close());
   api.on('result', data => {
     const row = match(data);
     if (!log.add(row)) club.notify('Storage full. The latest result only lives in this tab.');
+    refreshRewards();
     if (dialog.open) render();
   });
   api.on('roster', () => { if (dialog.open) render(); });

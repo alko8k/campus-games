@@ -3,12 +3,12 @@ import { element } from './ui.js';
 
 export function achievements(p) {
   return [
-    ['First win', p.wins, 1, 'wins'],
-    ['Untouchable', p.best, 3, 'consecutive wins'],
-    ['Goose whisperer', p.games.get('geese') || 0, 3, 'Goose chase games'],
+    ['First win', p.wins, 1, 'win', 'star'],
+    ['Untouchable', p.best, 3, 'consecutive wins', 'crown'],
+    ['Goose whisperer', p.games.get('geese') || 0, 3, 'Goose chase games', 'goose'],
     ['All-rounder', p.games.size, 5, 'different games'],
     ['Regular', p.played, 20, 'matches'],
-  ].map(([name, count, goal, unit]) => ({ name, count: Math.min(count, goal), goal, unit, earned: count >= goal }));
+  ].map(([name, count, goal, unit, reward]) => ({ name, reward, count: Math.min(count, goal), goal, unit, earned: count >= goal }));
 }
 
 export function badgeView({ api, log }) {
@@ -30,6 +30,7 @@ export function badgeView({ api, log }) {
       const li = element('li');
       li.append(element('strong', a.name + (a.earned ? '  ✓ Earned' : '')),
         element('p', a.count + ' of ' + a.goal + ' ' + a.unit));
+      if (a.reward) li.append(element('p', (a.earned ? 'Unlocked' : 'Reward') + ' · ' + a.reward));
       list.append(li);
     }
   }
