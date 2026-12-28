@@ -3,7 +3,7 @@ import { split, scoreboard, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
 
 export const TITLE = 'Sword fight';
-export const HOW = 'Flick across to cut, hold your sword across a cut to block. Four hits and they fall in.';
+export const HOW = 'Flick to cut, hold your sword square across a cut to block. Hits in a row push double.';
 
 const HAND = [0.28, -0.42, 1.05], LEN = 0.95; // only used to aim a cut that has no travel (touch, mouse)
 const BLADE = ['#ffd978', '#ff9c8b'];
@@ -74,10 +74,10 @@ export function create(table) {
     if (g.phase !== 'fight') { c.hit = now + 1.2; return; }
     if (now < c.hit) return;
     const ways = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4), 0]);
-    const smart = Math.random() < 0.6, open = ways.filter(v => blocks(v, hands[1 - s]) !== smart);
+    const smart = Math.random() < 0.7, open = ways.filter(v => blocks(v, hands[1 - s]) !== smart);
     const list = open.length ? open : ways;
     swing(s, 0.5, list[Math.floor(Math.random() * list.length)], now);
-    c.hit = now + 1.2 + Math.random();
+    c.hit = now + 0.8 + Math.random() * 0.8;
   }
 
   function newRound() {
@@ -207,7 +207,7 @@ export function create(table) {
       if (e.type === 'block') {
         flash = { type: 'block', at: now, side: s };
         say(foe, 'Blocked!', 'Now cut back', 60);
-        say(s, 'They blocked it', '', 40);
+        say(s, 'Blocked', 'You are wide open', 40);
         return table.sound(1100, 0.3, 0.1);
       }
       flash = { type: 'hit', at: now, side: s, v: e.v };

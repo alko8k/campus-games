@@ -1,4 +1,5 @@
 export const TOP = 30, LIMIT = 60, PAUSE = 0.6;
+export const TIME = 1.5, SLIP = 2, CLEAN = 5; // seconds to answer, steps lost, good flicks per boost
 export const DIRS = ['up', 'left', 'right', 'down'];
 const BACK = { up: 'down', down: 'up', left: 'right', right: 'left' };
 
@@ -11,7 +12,7 @@ export function readDir(travel) {
 }
 
 export function newRace(seed) {
-  const player = () => ({ step: 0, streak: 0, until: 0, last: null, lastAt: -9 });
+  const player = () => ({ step: 0, streak: 0, until: 0, due: Infinity, last: null, lastAt: -9 });
   return { seed, seq: [], p: [player(), player()], start: null, sudden: false, winner: null };
 }
 
@@ -28,6 +29,20 @@ export function arrow(g, i) {
   return g.seq[i];
 }
 
+// Starts, or restarts after a pause, both prompt timers. The race clock is kept.
+export function start(g, now) {
+  g.start ??= now;
+  for (const p of g.p) p.due = Math.max(now, p.until) + TIME;
+}
+
+function slip(p, now) {
+  Object.assign(p, { step: Math.max(0, p.step - SLIP), streak: 0, until: now + PAUSE, due: now + PAUSE + TIME, last: null });
+  return 'slip';
+}
+
+// Returns 'slip' when the prompt has gone unanswered too long.
+export const late = (g, s, now) => (g.winner === null && now > g.p[s].due ? slip(g.p[s], now) : null);
+
 // dir null (touch or computer) is always right. Returns 'climb', 'boost', 'slip', or null if ignored.
 export function flick(g, s, dir, now) {
   const p = g.p[s];
@@ -36,10 +51,10 @@ export function flick(g, s, dir, now) {
   if (dir && dir !== want) {
     // The wrist springing back after a good flick is not a mistake.
     if (p.last && dir === BACK[p.last] && now - p.lastAt < 0.45) return null;
-    Object.assign(p, { step: Math.max(0, p.step - 1), streak: 0, until: now + PAUSE, last: null });
-    return 'slip';
+    return slip(p, now);
   }
-  p.streak = (p.streak + 1) % 3;
+  p.streak = (p.streak + 1) % CLEAN;
+  p.due = now + TIME;
   p.step = Math.min(TOP, p.step + (p.streak ? 1 : 2));
   p.last = want;
   p.lastAt = now;

@@ -3,7 +3,7 @@ import { text, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, model, paint, point, camera, render } from './world.js';
 
 export const TITLE = 'Longboat race';
-export const HOW = 'Flick on every drum beat to paddle. First boat to the buoys wins.';
+export const HOW = 'Flick right on the drum beat. Off beat drags the boat, and the drum speeds up.';
 export const PRESS = true;
 
 const LANES = [480, 730]; // screen height of each player's beat ring
@@ -25,7 +25,7 @@ export function create(table) {
     if (r === 'off') splashed[s] = now;
     rated[s] = { r, now };
     const buzz = r === 'perfect' && !isCpu(s) ? 40 : 0;
-    if (r !== said[s] || buzz) say(s, WORDS[r], r === 'off' ? 'Stroke on the drum' : 'Keep the rhythm', buzz);
+    if (r !== said[s] || buzz) say(s, WORDS[r], r === 'off' ? 'The boat drags' : 'Keep the rhythm', buzz);
     said[s] = r;
   }
 
@@ -33,7 +33,7 @@ export function create(table) {
   function computer(s, now) {
     if (plan[s] === null) {
       const beat = g.beats.find((t, i) => i > g.boats[s].used && t > now + 0.15);
-      if (beat) plan[s] = beat + (Math.random() + Math.random() - 1) * 0.28;
+      if (beat) plan[s] = beat + (Math.random() + Math.random() - 1) * 0.21;
     }
     const due = plan[s] !== null && now >= plan[s];
     const wait = plan[s] === null ? 1 : Math.max(0, 1 - (plan[s] - now) * 3);

@@ -1,6 +1,7 @@
 // Pure boxing logic. Directions are -1 left, 0 middle, 1 right, each in that player's own frame.
-export const LAND = 0.22, RECOVER = 0.4, MISSED = 0.7, ROUND = 25, HEALTH = 100, DAMAGE = 12;
-export const LEAN_MAX = 1.5, WOBBLE = 0.8, BREAK = 2.5;
+export const LAND = 0.22, RECOVER = 0.4, MISSED = 1.1, COUNTER = 1.5, ROUND = 25, HEALTH = 100, DAMAGE = 12;
+export const LEAN_MAX = 0.6, LEAN_REST = 0.3, WOBBLE = 1, BREAK = 2.5;
+export const GUARD_WEAR = 0.25, GUARD_REST = 3;
 
 export const target = (travel) => (!travel ? 0 : travel[0] < -0.5 ? -1 : travel[0] > 0.5 ? 1 : 0);
 
@@ -14,6 +15,7 @@ export function startRound(g, now) {
   Object.assign(g, {
     health: [HEALTH, HEALTH], ends: now + ROUND, sudden: false, nextAt: null,
     punch: [null, null], freeAt: [now, now], lean: [0, 0], leanSince: [null, null], wobbleUntil: [now, now], guard: [false, false],
+    open: [now, now], restUntil: [now, now], blocks: [0, 0], blockedAt: [now, now],
   });
 }
 
@@ -25,12 +27,15 @@ export function punch(g, s, travel, now) {
 
 function posture(g, s, [right, up], now) {
   const tilt = right > 0.3 ? 1 : right < -0.3 ? -1 : 0;
-  if (!tilt) g.leanSince[s] = null;
-  else if (now >= g.wobbleUntil[s]) {
+  // Coming upright needs a short rest, or bobbing would renew the lean forever.
+  if (!tilt) {
+    if (g.leanSince[s] !== null) g.restUntil[s] = now + LEAN_REST;
+    g.leanSince[s] = null;
+  } else if (now >= g.wobbleUntil[s] && now >= g.restUntil[s]) {
     g.leanSince[s] ??= now;
     if (now - g.leanSince[s] > LEAN_MAX) { g.wobbleUntil[s] = now + WOBBLE; g.leanSince[s] = null; }
   }
-  g.lean[s] = now < g.wobbleUntil[s] ? 0 : tilt;
+  g.lean[s] = now < g.wobbleUntil[s] || now < g.restUntil[s] ? 0 : tilt;
   g.guard[s] = !tilt && up > 0.9;
 }
 
@@ -56,9 +61,16 @@ export function tick(g, hands, now) {
     const d = 1 - s, { dir } = g.punch[s], power = strength(dir, g.lean[d], g.guard[d]);
     g.punch[s] = null;
     g.freeAt[s] = now + (power ? RECOVER : MISSED);
-    if (!power) { events.push({ type: 'miss', by: s, dir }); continue; }
-    g.health[d] = Math.max(0, g.health[d] - DAMAGE * power);
-    events.push({ type: 'hit', by: s, dir, power });
+    if (!power) { g.open[s] = g.freeAt[s]; events.push({ type: 'miss', by: s, dir }); continue; }
+    const counter = now < g.open[d];
+    let damage = DAMAGE * power * (counter ? COUNTER : 1);
+    if (power < 1) { // a guard wears out under repeated hits
+      if (now - g.blockedAt[d] > GUARD_REST) g.blocks[d] = 0;
+      damage = DAMAGE * Math.min(1, power + GUARD_WEAR * g.blocks[d]++) * (counter ? COUNTER : 1);
+      g.blockedAt[d] = now;
+    }
+    g.health[d] = Math.max(0, g.health[d] - damage);
+    events.push({ type: 'hit', by: s, dir, power, counter });
     if (!g.health[d] || g.sudden) return [...events, ...endRound(g, s, now)];
   }
   if (!g.sudden && now >= g.ends) {

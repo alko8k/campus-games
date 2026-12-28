@@ -3,7 +3,7 @@ import { scoreboard, text, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
 
 export const TITLE = 'Boxing';
-export const HOW = 'Flick to punch left, middle or right, and tilt your phone to lean out of the way.';
+export const HOW = 'Flick to punch left, middle or right, tilt briefly to dodge. Miss and you are wide open.';
 export const PRESS = true;
 
 const REST = [0, 0.6, 0.8], PUNCHES = [[-1, 0, 0], null, [1, 0, 0]];
@@ -23,7 +23,7 @@ export function create(table) {
     table.sound(260 + power * 120, 0.2, 0.06);
     // The computer sees the punch coming and dodges some of them.
     const d = 1 - s;
-    if (isCpu(d) && Math.random() < 0.4) dodge[d] = { way: thrown[s].dir || (Math.random() < 0.5 ? -1 : 1), until: now + LAND + 0.15 };
+    if (isCpu(d) && Math.random() < 0.3) dodge[d] = { way: thrown[s].dir || (Math.random() < 0.5 ? -1 : 1), until: now + LAND + 0.15 };
   }
 
   function computer(now) {
@@ -32,9 +32,11 @@ export function create(table) {
       // Attacker's left is our right, so leaning "the same number" as the punch direction gets away from it.
       const way = dodge[s] && now < dodge[s].until ? dodge[s].way : 0;
       aim(s, way ? [way * 0.6, 0.6, 0.53] : REST);
-      nextPunch[s] ??= now + 0.9 + Math.random() * 0.9;
+      nextPunch[s] ??= now + 0.75 + Math.random() * 0.9;
+      // Jump on a rival who has just missed.
+      if (now < g.open[1 - s]) nextPunch[s] = Math.min(nextPunch[s], now + 0.25);
       if (now >= nextPunch[s]) {
-        nextPunch[s] = now + 0.9 + Math.random() * 0.9;
+        nextPunch[s] = now + 0.75 + Math.random() * 0.9;
         swing(s, Math.random(), PUNCHES[Math.floor(Math.random() * 3)], now);
       }
     }
@@ -51,12 +53,12 @@ export function create(table) {
       const s = e.by, d = 1 - s, w = e.winner;
       if (e.type === 'hit') {
         hurt[d] = { at: now, dir: e.dir, big: e.power === 2 };
-        say(s, 'Pow!', e.power === 2 ? 'Double!' : e.power < 1 ? 'Guarded' : '', 40);
+        say(s, 'Pow!', e.counter ? 'Counter!' : e.power === 2 ? 'Double!' : e.power < 1 ? 'Guarded' : '', 40);
         say(d, 'Ouch', '', e.power === 2 ? 150 : 80);
-        if (e.power === 2) table.shake();
+        if (e.power === 2 || e.counter) table.shake();
         table.sound(e.power < 1 ? 200 : 130, 0.4, 0.15);
       } else if (e.type === 'miss') {
-        say(s, 'Missed', '');
+        say(s, 'Missed', 'You are open', 80);
         say(d, 'Dodged!', '', 30);
         table.sound(520, 0.15, 0.08);
       } else if (e.type === 'round' || e.type === 'over') {

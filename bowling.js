@@ -3,7 +3,7 @@ import { scoreboard, text, COLORS } from './draw.js';
 import { THREE, newScene, bay, person, model, paint, point, camera, render } from './world.js';
 
 export const TITLE = 'Bowling';
-export const HOW = 'Tilt to aim, flick to bowl. Three frames each.';
+export const HOW = 'Tilt to aim, flick hard and straight: only the pocket strikes. Three frames each.';
 
 // Metres. The lane runs towards -Z; HW is one rules unit across, END is the front pin (models/bowling.py matches).
 const HW = 0.9, LY = 0.08, END = 4.2, ROW = 0.26, R = 0.15, PH = 0.522;
@@ -22,23 +22,23 @@ export function create(table) {
     phase = 'aim'; since = now; ball = null; down = [];
     side = g.turn; shown = [...g.standing];
     const first = PINS.find((_, i) => shown[i]);
-    plan = first.x + (Math.random() - Math.random()) * 0.4;
-    say(side, 'Your turn', 'Tilt to aim, flick to bowl');
+    plan = first.x + (Math.random() - Math.random()) * 0.25;
+    say(side, 'Your turn', 'Aim true, flick hard');
     say(1 - side, 'Wait', `${nameOf(side)}'s turn`);
   }
 
-  const aimX = () => clamp(hands[side][0] * 1.6);
+  const aimX = () => clamp(hands[side][0] * 2);
 
   function throwBall(s, power, travel, now, x0 = aimX()) {
     if (phase !== 'aim' || s !== side || (travel && Math.abs(travel[0]) > 0.85)) return;
-    ball = { x0, curve: travel ? travel[0] * 0.4 : 0, t0: now, T: 1.7 - power * 0.9 };
+    ball = { x0, curve: travel ? travel[0] * 0.7 : 0, power, t0: now, T: 1.7 - power * 0.9 };
     phase = 'roll';
     table.sound(150 + power * 100, 0.3, 0.3);
   }
 
   function land(now) {
     const x = ball.x0 + ball.curve;
-    down = Math.abs(x) > 1 ? [] : knock(shown, x, Math.random);
+    down = Math.abs(x) > 1 ? [] : knock(shown, x, Math.random, ball.power);
     const e = roll(g, down);
     phase = 'settle'; since = now;
     cheer = e.type === 'strike' || e.type === 'spare';
@@ -155,8 +155,8 @@ export function create(table) {
     swing: (s, power, travel, now) => throwBall(s, power, travel, now),
     update(now) {
       if (phase === 'aim' && isCpu(side)) {
-        table.aim(side, [plan / 1.6, 0.7, 0.7]);
-        if (now - since > 1.2) throwBall(side, 0.4 + Math.random() * 0.5, null, now, clamp(plan));
+        table.aim(side, [plan / 2, 0.7, 0.7]);
+        if (now - since > 1.2) throwBall(side, 0.55 + Math.random() * 0.4, null, now, clamp(plan));
       } else if (phase === 'roll' && now - ball.t0 >= ball.T) land(now);
       else if (phase === 'settle' && now - since > 1.1) {
         if (g.winner === null) {

@@ -3,7 +3,7 @@ import { split, scoreboard, text, INK, COLORS } from './draw.js';
 import { THREE, newScene, bay, person, model, point, camera, render, toStage } from './world.js';
 
 export const TITLE = 'Goose chase';
-export const HOW = 'Tilt to dodge the geese. Flick to shoo them away.';
+export const HOW = 'Tilt to dodge. Shoo a goose only when it is right on you.';
 
 const X = 1.25; // metres from the middle of the path to the edge of where a runner can go
 const POOL = { goose: 16, coffee: 12, puddle: 10 }; // per side, more than are ever in view
@@ -28,7 +28,7 @@ export function create(table) {
     const p = g.players[side], notes = plan[side];
     const ahead = g.items.map((o, i) => ({ ...o, i })).filter(o => o.at > g.t && o.at < g.t + 1.1 && !p.gone.has(o.i));
     for (const o of ahead) if (!notes.has(o.i)) notes.set(o.i, Math.random());
-    const seen = ahead.filter(o => notes.get(o.i) > 0.22);
+    const seen = ahead.filter(o => notes.get(o.i) > 0.15);
     let to = seen.find(o => o.type === 'coffee')?.x ?? p.x * 0.8;
     const danger = seen.find(o => o.type === 'goose' && Math.abs(o.x - to) < 0.45);
     if (danger) to = danger.x + (danger.x > 0 ? -0.6 : 0.6);

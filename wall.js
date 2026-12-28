@@ -1,9 +1,9 @@
-import { TOP, LIMIT, DIRS, readDir, newRace, arrow, flick, tick } from './wall-rules.js';
+import { TOP, LIMIT, DIRS, readDir, newRace, start, arrow, flick, late, tick } from './wall-rules.js';
 import { scoreboard, text, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
 
 export const TITLE = 'Climb the wall';
-export const HOW = 'Flick the way the arrow points. First to the top wins.';
+export const HOW = 'Flick the way the arrow points, fast, or slip. First to the top wins.';
 
 const NAME = { up: 'Up', left: 'Left', right: 'Right', down: 'Dip' };
 const TURN = { up: 0, right: 1, down: 2, left: 3 };
@@ -76,13 +76,15 @@ export function create(table) {
     table.sound(880, 0.4, 0.4);
   }
 
-  function move(s, dir, now) {
-    const want = arrow(g, g.p[s].step), e = flick(g, s, dir, now);
+  // e is passed in when the prompt timed out and nobody flicked.
+  function move(s, dir, now, e) {
+    const want = arrow(g, g.p[s].step);
+    e ??= flick(g, s, dir, now);
     if (!e) return;
     reach[s] = { at: now, dir: e === 'slip' ? dir : want };
     if (e === 'slip') {
       slipped[s] = true;
-      say(s, 'Slip!', 'Hang on', 150);
+      say(s, 'Slip!', dir ? 'Wrong way' : 'Too slow', 150);
       table.sound(180, 0.3, 0.2);
     } else {
       if (e === 'boost') { table.call(`${nameOf(s)} boosts!`); table.shake(); }
@@ -180,7 +182,7 @@ export function create(table) {
 
   return {
     begin(now) {
-      g.start ??= now;
+      start(g, now);
       cpuAt.fill(null);
       for (const s of [0, 1]) cue(s);
       table.call('Climb!');
@@ -190,11 +192,13 @@ export function create(table) {
       clock = now;
       for (const s of [0, 1]) {
         if (slipped[s] && now >= g.p[s].until) { slipped[s] = false; if (g.winner === null) cue(s); }
+        const out = late(g, s, now);
+        if (out) move(s, null, now, out);
         if (!isCpu(s)) continue;
-        cpuAt[s] ??= now + 0.7 + Math.random() * 0.5;
+        cpuAt[s] ??= now + 0.65 + Math.random() * 0.5;
         if (now < cpuAt[s]) continue;
-        cpuAt[s] = now + 0.7 + Math.random() * 0.5;
-        const want = arrow(g, g.p[s].step), bad = Math.random() < 0.12;
+        cpuAt[s] = now + 0.65 + Math.random() * 0.5;
+        const want = arrow(g, g.p[s].step), bad = Math.random() < 0.08;
         const dir = bad ? DIRS[(DIRS.indexOf(want) + 1 + Math.floor(Math.random() * 3)) % 4] : want;
         table.aim(s, [dir === 'left' ? -0.6 : dir === 'right' ? 0.6 : 0, dir === 'down' ? 0.1 : dir === 'up' ? 0.95 : 0.6, 0.6]);
         move(s, dir, now);

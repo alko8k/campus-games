@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { newGame, startRound, punch, tick, target, strength, LAND, RECOVER, MISSED, ROUND, HEALTH, DAMAGE, BREAK } from './boxing-rules.js';
+import { newGame, startRound, punch, tick, target, strength, LAND, RECOVER, MISSED, ROUND, HEALTH, DAMAGE, BREAK, COUNTER, LEAN_MAX, LEAN_REST, WOBBLE, GUARD_REST } from './boxing-rules.js';
 
 const UP = [0, 1, 0], STAND = [0, 0.6, 0.8], L = [-0.6, 0.8, 0], R = [0.6, 0.8, 0];
 const LEFT = [-1, 0, 0], RIGHT = [1, 0, 0];
@@ -38,14 +38,43 @@ for (const [hand, wait] of [[STAND, RECOVER], [L, MISSED]]) {
   assert(punch(g, 0, null, landed + wait + 0.01));
 }
 
-// Leaning too long wobbles upright, then works again
+// Lean is short; too long wobbles upright, and coming upright needs a rest before the next dodge
 {
-  const g = fresh(), at = (t) => { tick(g, [STAND, L], t); return g.lean[1]; };
+  assert(MISSED >= 1 && LEAN_MAX < 0.7);
+  const g = fresh(), at = (t, hand = L) => { tick(g, [STAND, hand], t); return g.lean[1]; };
   assert.equal(at(1), -1);
-  assert.equal(at(2.4), -1);
-  assert.equal(at(2.6), 0);
-  assert.equal(at(3.3), 0);
-  assert.equal(at(3.5), -1);
+  assert.equal(at(1 + LEAN_MAX - 0.05), -1);
+  assert.equal(at(1 + LEAN_MAX + 0.05), 0);
+  assert.equal(at(1 + LEAN_MAX + WOBBLE), 0);
+  assert.equal(at(1 + LEAN_MAX + WOBBLE + 0.1), -1);
+  assert.equal(at(3, STAND), 0);
+  assert.equal(at(3 + LEAN_REST - 0.05), 0);
+  assert.equal(at(3 + LEAN_REST + 0.05), -1);
+}
+
+// Hitting a rival who has just missed is a counter and hurts more
+{
+  const g = fresh();
+  punch(g, 0, null, 1);
+  tick(g, [STAND, L], 1 + LAND + 0.001);
+  punch(g, 1, null, 1.4);
+  const [e] = tick(g, [STAND, STAND], 1.4 + LAND + 0.001);
+  assert(e.counter);
+  assert.equal(g.health[0], HEALTH - DAMAGE * COUNTER);
+  punch(g, 1, null, 4);
+  assert(!tick(g, [STAND, STAND], 4 + LAND + 0.001)[0].counter);
+}
+
+// A guard blocks less each time, and recovers after a rest
+{
+  const g = fresh(), lost = (t) => {
+    const before = g.health[1];
+    punch(g, 0, null, t);
+    tick(g, [STAND, UP], t + LAND + 0.001);
+    return (before - g.health[1]) / DAMAGE;
+  };
+  assert.deepEqual([lost(1), lost(2), lost(3), lost(4)], [0.5, 0.75, 1, 1]);
+  assert.equal(lost(4 + GUARD_REST + 1), 0.5);
 }
 
 // Knockout, break, second round, match
