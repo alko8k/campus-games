@@ -151,8 +151,9 @@ export function create(table) {
     if (old >= 1.1) return;
     const hx = hoopAt(g, now) * WIDE, str = won.str;
     const [px, py] = toStage([hx - (Math.sign(hx) || 1) * 0.75, RIM - 0.35 + old * 0.4, HOOPZ], cam, s);
-    x.font = "800 72px ui-rounded, system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.lineWidth = 14; x.strokeStyle = INK; x.lineJoin = "round";
-    x.strokeText(str, px, py); text(x, str, px, py, 72, COLORS[s]);
+    x.font = "800 48px ui-rounded, system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.lineWidth = 14; x.strokeStyle = INK; x.lineJoin = "round";
+    const center = Math.max(s * 800 + 170, Math.min(s * 800 + 630, px));
+    x.strokeText(str, center, py); text(x, str, center, py, 48, COLORS[s]);
   }
 
   return {
@@ -173,7 +174,9 @@ export function create(table) {
       const e = tick(g, now);
       if (e?.type === 'shot') {
         const { side, points, swish, streak } = e, str = `${swish && points ? 'Swish! ' : ''}+${points}`;
-        if (points) popups[side] = { str, at: now };
+        const shot = g.shots[side];
+        const miss = shot.aim < hoopAt(g, shot.land) ? 'Aim right' : 'Aim left';
+        popups[side] = { str: points ? str : miss, at: now };
         say(side, points ? str : 'Miss', !points ? 'Slower reload' : streak >= 3 ? `${streak} in a row!` : '', points ? 60 : 150);
         table.sound(points ? 500 + points * 120 : 180, 0.3, 0.2);
         if (swish) table.shake();
