@@ -18,6 +18,7 @@ export async function start() {
     return;
   }
 
+  const reserved = new Map();
   const slots = [null, null]; // each: { conn, name, heard }
   const hands = [[0.3, 0.9, 0.3], [0.3, 0.9, 0.3]], targets = [...hands]; // where each player's phone points
   let kind = 'pong', game = null, countdown = 0, paused = false, clock = 0, last = performance.now();
@@ -81,26 +82,38 @@ export async function start() {
       const s = slots.findIndex(p => p?.conn === conn);
       if (s >= 0) slots[s].heard = Date.now();
       if (m.t === 'ping') conn.send({ t: 'pong' });
-      else if (m.t === 'join' && s < 0) join(conn, String(m.name ?? '').trim().slice(0, 12));
+      else if (m.t === 'join' && s < 0) join(conn, typeof m.seat === 'string' && m.seat.length <= 64 ? m.seat : '', String(m.name ?? '').trim().slice(0, 12));
       else if (m.t === 'aim' && s >= 0 && isDirection(m.d)) targets[s] = m.d;
       else if (m.t === 'swing' && s >= 0 && Number.isFinite(m.p)) onSwing(s, Math.min(1, Math.max(0, m.p)), isDirection(m.v) ? m.v : null);
     });
     conn.on('close', () => leave(conn));
   }
 
-  function join(conn, name) {
-    const s = slots.indexOf(null);
+  function join(conn, seat, name) {
+    const prior = seat ? slots.findIndex(p => p?.seat === seat) : -1;
+    const saved = reserved.get(seat);
+    const s = prior >= 0 ? prior : saved !== undefined ? saved :
+      slots.findIndex((p, i) => !p && ![...reserved.values()].includes(i));
+    if (prior >= 0) {
+      const old = slots[s].conn;
+      slots[s] = null;
+      old.close();
+      if (playing()) paused = true;
+    }
     if (s < 0) return conn.send({ t: 'full' });
-    slots[s] = { conn, name: name || DEFAULT[s], heard: Date.now() };
+    reserved.delete(seat);
+    slots[s] = { conn, seat, name: name || DEFAULT[s], heard: Date.now() };
     conn.send({ t: 'you', side: s });
     api.emit('roster', snapshot());
-    if (playing()) begin(false);
+    if (paused && !reserved.size) begin(false);
+    else if (playing() && !paused) send(s, { t: 'game', press: !!GAMES[kind].PRESS });
     render();
   }
 
   function leave(conn) {
     const s = slots.findIndex(p => p?.conn === conn);
     if (s < 0) return;
+    if (playing() && slots[s].seat) reserved.set(slots[s].seat, s);
     slots[s] = null;
     if (playing()) paused = true;
     api.emit('roster', snapshot());
@@ -145,6 +158,7 @@ export async function start() {
   function begin(fresh) {
     if (fresh) { game = null; api.emit('start', snapshot()); }
     game ??= GAMES[kind].create(table);
+    reserved.clear();
     paused = false;
     countdown = COUNTDOWN;
     both({ t: 'game', press: !!GAMES[kind].PRESS });
@@ -157,6 +171,7 @@ export async function start() {
   $('menu').addEventListener('click', () => {
     api.emit('quit', snapshot());
     game = null;
+    reserved.clear();
     paused = false;
     call('');
     both({ t: 'say', big: "You're in", sub: 'Pick a game on the big screen' });

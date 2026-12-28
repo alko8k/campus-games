@@ -4,6 +4,11 @@ const $ = id => document.getElementById(id);
 const COLORS = ['#ffc53d', '#ff6f59'];
 
 export function start(code) {
+  let seat = crypto.randomUUID();
+  try {
+    const key = 'campus-seat-' + code;
+    seat = sessionStorage[key] ||= seat;
+  } catch {}
   const hand = makeHand();
   let flick = makeFlick();
   function center() {
@@ -62,16 +67,18 @@ export function start(code) {
 
   function connect() {
     clearTimeout(retry);
-    peer?.destroy();
+    const previous = peer;
     full = false;
     lastHeard = Date.now();
     say(side === null ? 'Connecting' : 'Reconnecting', 'Keep the big screen open');
     const mine = peer = new Peer();
+    previous?.destroy();
     const again = () => { if (mine === peer && !full) { clearTimeout(retry); retry = setTimeout(connect, 2000); } };
     peer.on('open', () => {
+      if (mine !== peer) return;
       conn = peer.connect('campus-games-' + code, { reliable: true, serialization: 'json' });
-      conn.on('open', () => send({ t: 'join', name: $('name').value }));
-      conn.on('data', onMessage);
+      conn.on('open', () => send({ t: 'join', seat, name: $('name').value }));
+      conn.on('data', m => { if (mine === peer) onMessage(m); });
       conn.on('close', again);
     });
     peer.on('error', e => {
