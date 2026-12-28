@@ -53,6 +53,8 @@ export function start(code) {
 
   function sendSwing(m) {
     send({ t: 'swing', ...m });
+    const arrow = !m.v ? '' : Math.abs(m.v[0]) > Math.abs(m.v[1]) ? (m.v[0] > 0 ? '→' : '←') : (m.v[1] > 0 ? '↑' : '↓');
+    $('impact').textContent = arrow + ' ' + Math.round(100 * m.p) + '%';
     $('tap').classList.add('flash');
     setTimeout(() => $('tap').classList.remove('flash'), 120);
   }
