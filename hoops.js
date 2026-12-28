@@ -1,4 +1,4 @@
-import { newShootout, shoot, tick, hoopAt, FLIGHT, IN } from './hoops-rules.js';
+import { newShootout, shoot, tick, hoopAt, FLIGHT, IN, golden } from './hoops-rules.js';
 import { scoreboard, text, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, model, point, camera, render, toStage } from './world.js';
 
@@ -44,6 +44,12 @@ export function create(table) {
     const half = new THREE.Group(), p = person(s), stand = model('hoops', 'Stand'), net = model('hoops', 'Net');
     const held = model('hoops', 'Ball'), thrown = model('hoops', 'Ball');
     const paint = new THREE.MeshBasicMaterial({ color: COLORS[s], toneMapped: false });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffc323, metalness: 0.55, roughness: 0.24, emissive: 0x674300 });
+    function coat(ball) {
+      const panels = [];
+      ball.traverse(m => { if (m.isMesh) panels.push([m, m.material]); });
+      return on => { for (const [m, original] of panels) m.material = on ? gold : original; };
+    }
     const dots = Array.from({ length: DOTS }, (_, i) => {
       const d = new THREE.Mesh(dotShape, paint);
       d.scale.setScalar(0.042 - i * 0.0022);
@@ -53,7 +59,7 @@ export function create(table) {
     p.root.rotation.y = Math.PI;
     half.add(p.root, stand, net, held, thrown, ...dots);
     scene.add(half);
-    return { p, stand, net, held, thrown, dots };
+    return { p, stand, net, held, thrown, dots, coatHeld: coat(held), coatThrown: coat(thrown) };
   });
 
   // Where the player stands for an aim, and where the ball leaves their hand.
@@ -114,6 +120,8 @@ export function create(table) {
 
     // A new ball pops into the hand when they can shoot again.
     const fresh = now - g.ready[s];
+    sides[s].coatHeld(golden(g, s));
+    sides[s].coatThrown(shot?.gold);
     held.visible = fresh >= 0;
     held.position.set(0, BALL + 0.05, 0).applyQuaternion(p.right.quaternion).add(p.right.position);
     p.root.updateMatrixWorld();
@@ -129,6 +137,11 @@ export function create(table) {
   // Points pop up beside the hoop.
   function pop(x, s, now) {
     const won = popups[s], old = won ? now - won.at : 9;
+    if (golden(g, s) && now >= g.ready[s]) {
+      x.fillStyle = '#ffcf34';
+      x.beginPath(); x.roundRect(s * 800 + 292, 750, 216, 52, 16); x.fill();
+      text(x, 'Gold ball +2', s * 800 + 400, 776, 30, INK);
+    }
     if (g.streak[s] >= 2) {
       const cx = s * 800 + 400;
       x.fillStyle = INK;
