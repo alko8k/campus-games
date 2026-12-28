@@ -196,7 +196,7 @@ export function create(table) {
     update(now) {
       for (const s of [0, 1]) if (isCpu(s)) computer(s, now);
       for (; g.beats[drummed] <= now; drummed++) table.sound(110, 0.35, 0.09);
-      if (!tick(g, now)) return;
+      if (!tick(g, now, table.delay)) return;
       table.call(`${nameOf(g.winner)} wins!`);
       table.sound(520, 0.3, 0.4);
       table.shake();

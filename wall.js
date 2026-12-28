@@ -20,7 +20,7 @@ const pop = v => 1 + 2.7 * (v - 1) ** 3 + 1.7 * (v - 1) ** 2; // overshoots, the
 const level = (step, h) => ((step - h) % 2 === 0 ? step : step - 1);
 
 export function create(table) {
-  const { isCpu, nameOf, say, hands } = table, g = newRace((Math.random() * 2 ** 32) | 0);
+  const { isCpu, nameOf, say, hands } = table, g = newRace((table.random() * 2 ** 32) | 0);
   const shown = [0, 0], cpuAt = [null, null], reach = [{ at: -9 }, { at: -9 }], slipped = [false, false];
   const limbs = [0, 1].map(() => [{ hand: -1, foot: 0 }, { hand: 0, foot: 0 }]); // eased levels
   const badged = [{ step: -1, at: 0 }, { step: -1, at: 0 }];

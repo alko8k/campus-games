@@ -92,7 +92,7 @@ export function create(table) {
     update(now) {
       computer(now);
       if (g.ball && !bounced && !g.ball.out && (now - g.ball.t0) / g.ball.T > BOUNCE) { bounced = true; table.sound(440, 0.25); }
-      const e = tick(g, now);
+      const e = tick(g, now, table.delay);
       if (!e) return;
       if (e.type === 'serve') return announceServe();
       table.call(e.out ? 'Out!' : `Point, ${nameOf(e.side)}`);

@@ -32,7 +32,7 @@ export function start(code) {
 
   function onTurn({ alpha, beta, gamma }) {
     if (beta === null || gamma === null) return;
-    sawMotion = true;
+    if (!sawMotion) { sawMotion = true; setTouch(false); } // motion can start later than the check below
     if (touch) return;
     const now = performance.now(), d = hand.read(alpha ?? 0, beta, gamma), f = flick(d, now, +$('force').value);
     sendAim(d, now);

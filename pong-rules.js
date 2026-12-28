@@ -30,7 +30,8 @@ export function swing(g, side, power, now, lag = LAG) {
   return launch(g, side, power, now, quality, power > 0.85 && Math.abs(off) > 0.12);
 }
 
-export function tick(g, now) {
+// wait is the extra delay of an online match, so a late swing still has time to arrive.
+export function tick(g, now, wait = 0) {
   if (g.phase === 'point' && now - g.since > 1.8) {
     g.phase = 'serve';
     g.since = now;
@@ -39,7 +40,7 @@ export function tick(g, now) {
   }
   if (g.phase !== 'rally') return null;
   const { from, t0, T, out } = g.ball;
-  if (now < t0 + T + (out ? 0 : WINDOW + LAG)) return null;
+  if (now < t0 + T + (out ? 0 : WINDOW + LAG + wait)) return null;
   const side = out ? 1 - from : from;
   g.score[side]++;
   g.rally = 0;

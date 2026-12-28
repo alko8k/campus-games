@@ -49,3 +49,7 @@ button:focus-visible, input:focus-visible { outline: 4px solid #2f7de1; outline-
 #settings label { display: flex; justify-content: space-between; font-weight: 700; }
 #force { width: 100%; height: 32px; accent-color: var(--ink); }
 #mode { background: none; border: 2px solid var(--ink); border-radius: 12px; padding: .6em; color: var(--ink); min-height: 44px; }
+
+.field { width: 100%; padding: .7em; margin-bottom: 1em; border: 2px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); }
+button:disabled, fieldset:disabled { opacity: .55; cursor: default; }
+#laptop { min-height: 100dvh; background: var(--paper); padding: 28px; display: grid; align-content: center; gap: 16px; font-size: 1.2rem; line-height: 1.4; }

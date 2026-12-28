@@ -38,7 +38,7 @@ export function stroke(g, side, now, lag = LAG) {
 }
 
 // Moves the boats. Returns true once, when the race has just been won.
-export function tick(g, now) {
+export function tick(g, now, wait = 0) {
   if (g.winner !== null || g.last === null) return false;
   const dt = Math.max(0, now - g.last);
   fill(g, now);
@@ -49,7 +49,7 @@ export function tick(g, now) {
     b.d += b.v * DRAG * (1 - fade);
     b.v *= fade;
     // A beat that went by without a stroke ends the streak.
-    for (; g.beats[b.seen] + GOOD + LAG < now; b.seen++) if (b.used < b.seen) b.streak = 0;
+    for (; g.beats[b.seen] + GOOD + LAG + wait < now; b.seen++) if (b.used < b.seen) b.streak = 0;
   }
   const [a, b] = g.boats.map(q => q.d);
   if (a === b || (Math.max(a, b) < GOAL && g.elapsed < LIMIT)) return false;

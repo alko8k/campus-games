@@ -38,7 +38,7 @@ export function create(table) {
 
   function land(now) {
     const x = ball.x0 + ball.curve;
-    down = Math.abs(x) > 1 ? [] : knock(shown, x, Math.random);
+    down = Math.abs(x) > 1 ? [] : knock(shown, x, table.random);
     const e = roll(g, down);
     phase = 'settle'; since = now;
     cheer = e.type === 'strike' || e.type === 'spare';

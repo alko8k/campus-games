@@ -10,7 +10,7 @@ const POOL = { goose: 16, coffee: 12, puddle: 10 }; // per side, more than are e
 const TILT = 0.45; // hand lean that reaches the edge of the path
 
 export function create(table) {
-  const { hands, isCpu, nameOf, say } = table, g = newGame((Math.random() * 1e9) | 0);
+  const { hands, isCpu, nameOf, say } = table, g = newGame((table.random() * 1e9) | 0);
   const waved = [-9, -9], hitAt = [-9, -9], plan = [new Map(), new Map()];
   let start = null;
 
