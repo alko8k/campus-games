@@ -1,4 +1,4 @@
-import { newGame, swing, tick, restartPoint, receiver, height, BOUNCE } from './pong-rules.js';
+import { newGame, swing, tick, restartPoint, receiver, height, across, BOUNCE } from './pong-rules.js';
 import { scoreboard, text, INK } from './draw.js';
 import { newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
 
@@ -21,14 +21,14 @@ export function create(table) {
   function hit(s, power, travel, now, lag) {
     swungAt[s] = now;
     const aim = isCpu(s) ? Math.random() - 0.5 : hands[s][0];
-    const e = swing(g, s, power, now, lag, aim);
+    const e = swing(g, s, power, now, lag, aim, travel?.[0] ?? 0);
     if (!e) return;
     if (e.type === 'early') return say(s, 'Too early', 'You lose the point');
     bounced = false;
     cpuAt = null;
     if (power > 0.6) table.shake();
     if (e.quality === 'perfect') table.call('Perfect!');
-    say(s, 'Nice hit', e.quality === 'serve' ? '' : e.quality, 40);
+    say(s, Math.abs(g.ball.spin) > 0.1 ? 'Sidespin!' : 'Nice hit', e.quality === 'serve' ? '' : e.quality, 40);
     table.sound(620 + power * 300, 0.4);
   }
 
@@ -76,8 +76,8 @@ export function create(table) {
   }
 
   function flight(p) {
-    const { from, out, z0, z1 } = g.ball, a = REACH[from], b = REACH[1 - from];
-    return [a + (b - a) * p, TOP + 0.045 + height(p, out) * 0.62, z0 + (z1 - z0) * p];
+    const { from, out } = g.ball, a = REACH[from], b = REACH[1 - from];
+    return [a + (b - a) * p, TOP + 0.045 + height(p, out) * 0.62, across(g.ball, p)];
   }
 
   return {
@@ -102,7 +102,10 @@ export function create(table) {
       const p = g.ball ? (now - g.ball.t0) / g.ball.T : 0;
       trail.forEach((t, i) => { const q = p - (i + 1) * 0.025; t.visible = !!g.ball && q > 0 && p < 1.6; if (t.visible) t.position.set(...flight(q)); });
       ball.visible = p < 1.6;
-      if (g.ball) ball.position.set(...flight(p));
+      if (g.ball) {
+        ball.position.set(...flight(p));
+        ball.rotation.y = p * g.ball.spin * 120;
+      }
       else ball.position.set(REACH[g.server] * 0.98, TOP + 0.3 + Math.abs(Math.sin(now * 3)) * 0.14, 0.1);
       render(scene, [cam], now);
       if (g.ball && !g.ball.out && p < 1.05) {
