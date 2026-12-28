@@ -3,7 +3,7 @@ import { hub } from './play/hub.js';
 import { GAMES } from './games.js';
 import { drawStage } from './draw.js';
 import { outfit } from './play/wardrobe.js';
-import { load, dress, prepare } from './world.js';
+import { load, dress, prepare, quality } from './world.js';
 
 const $ = id => document.getElementById(id);
 const DEFAULT = ['Player 1', 'Player 2'];
@@ -19,6 +19,15 @@ export async function start() {
     $('start').hidden = true;
     return;
   }
+
+  function graphics() {
+    const low = $('quality').value === 'low';
+    quality(low);
+    try { localStorage.graphics = low ? 'low' : 'high'; } catch {}
+  }
+  try { $('quality').value = localStorage.graphics === 'low' ? 'low' : 'high'; } catch {}
+  $('quality').onchange = graphics;
+  graphics();
 
   const reserved = new Map();
   const slots = [null, null]; // each: { conn, name, heard }

@@ -3,6 +3,11 @@ import { clothes } from './play/clothes.js';
 import * as THREE from './vendor/three.js';
 export { THREE };
 
+let economy = false;
+export function quality(low) {
+  economy = low;
+  renderer.shadowMap.enabled = !low;
+}
 const FILES = ['person', 'bay', 'pong', 'hoops', 'longboat', 'bowling', 'geese', 'wall', 'boxing', 'sword'];
 const SKIN = ['#f0c39c', '#c68a60'], HAIR = ['#6b3f23', '#2a1f1b'], SHIRT = ['#ffc53d', '#ff6f59'];
 const models = {};
@@ -180,7 +185,7 @@ export function camera(fov, from, to) {
 // Draws a scene through one camera, or two side by side for split screen. An object whose userData.only is 0 or 1
 // shows up in just that player's half.
 export function render(scene, cameras, now) {
-  const dpr = Math.min(2, devicePixelRatio), w = canvas.clientWidth, h = canvas.clientHeight;
+  const dpr = Math.min(economy ? 1 : 2, devicePixelRatio), w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) { renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); }
   ripples.offset.set(now * 0.02, now * 0.013);
