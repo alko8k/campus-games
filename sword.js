@@ -206,7 +206,8 @@ export function create(table) {
       }
       if (e.type === 'block') {
         flash = { type: 'block', at: now, side: s };
-        say(foe, 'Blocked!', 'Now cut back', 60);
+        if (e.perfect) { table.call('Perfect parry!'); table.shake(); }
+        say(foe, e.perfect ? 'Perfect parry!' : 'Blocked!', 'Now cut back', 60);
         say(s, 'Blocked', 'You are wide open', 40);
         return table.sound(1100, 0.3, 0.1);
       }
