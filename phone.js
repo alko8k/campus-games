@@ -1,3 +1,4 @@
+import { swipe } from './play/inputs.js';
 import { makeHand, makeFlick } from './motion.js';
 
 const $ = id => document.getElementById(id);
@@ -27,6 +28,7 @@ export function start(code) {
   function setTouch(on) {
     if (touch !== on) flick = makeFlick();
     touch = on;
+    send({ t: 'mode', touch });
     $('center').disabled = on;
     $('mode').textContent = on ? 'Use motion instead' : 'Use touch instead';
     $('force').disabled = on;
@@ -57,6 +59,7 @@ export function start(code) {
     lastHeard = Date.now();
     if (m.t === 'you') {
       side = m.side;
+      send({ t: 'mode', touch });
       $('pad').style.setProperty('--mine', COLORS[side]);
       say("You're in", 'Watch the big screen');
     } else if (m.t === 'full') { full = true; say('Game is full', 'Tap to try again when someone leaves'); }
@@ -115,6 +118,7 @@ export function start(code) {
   });
 
   // Touch mode: drag to aim. Ping pong swings when you press, the others when you let go.
+  let origin;
   const drag = e => {
     const r = $('tap').getBoundingClientRect(), x = ((e.clientX - r.left) / r.width - 0.5) * 2, y = (0.5 - (e.clientY - r.top) / r.height) * 2;
     const n = Math.hypot(x, y, 0.5);
@@ -123,12 +127,17 @@ export function start(code) {
   $('tap').addEventListener('pointerdown', e => {
     if (full) return connect();
     if (!touch) return;
+    origin = e;
     $('tap').setPointerCapture(e.pointerId);
     drag(e);
     if (swingOnPress) sendSwing({ p: 0.5 });
   });
   $('tap').addEventListener('pointermove', e => { if (touch && e.buttons) drag(e); });
-  $('tap').addEventListener('pointerup', () => { if (touch && !swingOnPress) sendSwing({ p: 0.5 }); });
+  $('tap').addEventListener('pointerup', e => {
+    if (!touch || swingOnPress || origin?.pointerId !== e.pointerId) return;
+    sendSwing({ p: 0.5, v: swipe(e.clientX - origin.clientX, e.clientY - origin.clientY) });
+    origin = null;
+  });
   $('tap').addEventListener('click', e => { if (e.detail === 0 && touch) sendSwing({ p: 0.5 }); }); // keyboard and switch control
   $('mode').addEventListener('click', () => setTouch(!touch));
   $('force').addEventListener('input', () => { try { localStorage.flick = $('force').value; } catch {} });

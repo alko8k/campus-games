@@ -30,7 +30,7 @@ export async function start() {
   const send = (s, m) => slots[s]?.conn.open && slots[s].conn.send(m);
   const both = m => { send(0, m); send(1, m); };
   const table = {
-    hands, isCpu, nameOf, call, sound,
+    hands, isCpu, nameOf, call, sound, touch: s => !!slots[s]?.touch,
     say: (s, big, sub = '', buzz = 0) => send(s, { t: 'say', big, sub, buzz }),
     aim: (s, d) => (targets[s] = d), // the computer's hand
     recenter: () => both({ t: 'cal' }),
@@ -83,6 +83,7 @@ export async function start() {
       if (s >= 0) slots[s].heard = Date.now();
       if (m.t === 'ping') conn.send({ t: 'pong' });
       else if (m.t === 'join' && s < 0) join(conn, typeof m.seat === 'string' && m.seat.length <= 64 ? m.seat : '', String(m.name ?? '').trim().slice(0, 12));
+      else if (m.t === 'mode' && s >= 0) slots[s].touch = m.touch === true;
       else if (m.t === 'aim' && s >= 0 && isDirection(m.d)) targets[s] = m.d;
       else if (m.t === 'swing' && s >= 0 && Number.isFinite(m.p)) onSwing(s, Math.min(1, Math.max(0, m.p)), isDirection(m.v) ? m.v : null);
     });
