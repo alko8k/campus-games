@@ -13,7 +13,7 @@ export function create(table) {
   const { isCpu, say, hands } = table;
   const aimOf = s => clamp(hands[s][0] / 0.5);
   const history = [[], []], popups = [null, null];
-  let g = null, clock = 0, warned = false, cpuAt = null, cpuError = 0;
+  let celebrateUntil = 0, g = null, clock = 0, warned = false, cpuAt = null, cpuError = 0;
 
   function swing(side, power, travel, now) {
     if (!g || (travel && Math.abs(travel[0]) > 0.75)) return;
@@ -101,7 +101,7 @@ export function create(table) {
     if (shot && !made && late > 0 && late < 0.5) stand.position.x = net.position.x += Math.sin(late * 70) * 0.03 * (0.5 - late);
 
     const up = age < 0.45 ? Math.sin(age / 0.45 * Math.PI) : 0; // jump and follow-through
-    const cheer = made && late > 0.1 && late < 1 ? Math.abs(Math.sin((late - 0.1) / 0.9 * Math.PI * 2)) : 0;
+    const cheer = made && now < celebrateUntil && shot.land >= g.end ? Math.abs(Math.sin(late * 8)) : made && late > 0.1 && late < 1 ? Math.abs(Math.sin((late - 0.1) / 0.9 * Math.PI * 2)) : 0;
     const sad = shot && !made && late > 0 && late < 1 ? Math.sin(late * Math.PI) : 0;
     p.stand(now);
     p.face(sad ? 'ouch' : 'smile');
@@ -171,10 +171,17 @@ export function create(table) {
         while (history[s][0].at < now - 0.5) history[s].shift();
       }
       computer(now);
+      if (now < celebrateUntil && g.shots.every(shot => !shot || shot.scored)) return;
       const e = tick(g, now);
       if (e?.type === 'shot') {
         const { side, points, swish, streak } = e, str = `${swish && points ? 'Swish! ' : ''}+${points}`;
         const shot = g.shots[side];
+        if (points && shot.land >= g.end) {
+          celebrateUntil = now + 1.35;
+          table.call('At the buzzer!');
+          table.shake();
+          say(1 - side, 'At the buzzer!', table.nameOf(side));
+        }
         const miss = shot.aim < hoopAt(g, shot.land) ? 'Aim right' : 'Aim left';
         popups[side] = { str: points ? str : miss, at: now };
         say(side, points ? str : 'Miss', !points ? 'Slower reload' : streak >= 3 ? `${streak} in a row!` : '', points ? 60 : 150);
