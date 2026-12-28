@@ -5,6 +5,7 @@ import { load } from './world.js';
 const $ = id => document.getElementById(id);
 const DEFAULT = ['Player 1', 'Player 2'];
 const COUNTDOWN = 3;
+const MODES = { solo: 'Against the computer', split: 'Split screen' };
 
 export async function start() {
   try {
@@ -19,16 +20,16 @@ export async function start() {
 
   const slots = [null, null]; // each: { conn, name, heard }
   const hands = [[0.3, 0.9, 0.3], [0.3, 0.9, 0.3]], targets = [...hands]; // where each player's phone points
-  let kind = 'pong', game = null, countdown = 0, paused = false, clock = 0, last = performance.now();
+  let kind = 'pong', mode = 'solo', game = null, countdown = 0, paused = false, clock = 0, last = performance.now();
   let audio, muted = true, callTimer, code, peer, shake = 0;
 
-  // With no phones, the trackpad plays the left side. The computer fills whatever is empty.
+  // With no phones, the trackpad plays side 0. The computer fills whatever is empty.
   const isCpu = s => !slots[s] && !(s === 0 && !slots[1]);
   const nameOf = s => slots[s]?.name || (isCpu(s) ? 'Computer' : DEFAULT[s]);
   const send = (s, m) => slots[s]?.conn.open && slots[s].conn.send(m);
   const both = m => { send(0, m); send(1, m); };
   const table = {
-    hands, isCpu, nameOf, call, sound,
+    views: [0], hands, isCpu, nameOf, call, sound,
     say: (s, big, sub = '', buzz = 0) => send(s, { t: 'say', big, sub, buzz }),
     aim: (s, d) => (targets[s] = d), // the computer's hand
     recenter: () => both({ t: 'cal' }),
@@ -76,7 +77,8 @@ export async function start() {
 
   function join(conn, name) {
     const s = slots.indexOf(null);
-    if (s < 0) return conn.send({ t: 'full' });
+    if (s < 0 || (s === 1 && mode === 'solo' && playing())) return conn.send({ t: 'full' });
+    if (s === 1) mode = 'split';
     slots[s] = { conn, name: name || DEFAULT[s], heard: Date.now() };
     conn.send({ t: 'you', side: s });
     if (playing()) begin(false);
@@ -107,26 +109,36 @@ export async function start() {
       li.className = p ? '' : 'empty';
       li.textContent = p ? p.name : 'Waiting for a phone';
     });
-    $('games').hidden = paused;
+    $('slots').children[1].hidden = mode === 'solo';
+    $('games').hidden = $('modes').hidden = paused;
+    $('modes').querySelector(`[value=${mode}]`).checked = true;
     $('title').textContent = paused ? 'Paused' : result ? `${nameOf(result.winner)} wins` : 'Pick a game';
     $('note').textContent = paused ? 'A phone dropped out. Scan again to pick up where you left off.'
       : result ? result.text : 'Scan with your phone. It becomes your hand.';
-    $('start').textContent = paused ? 'Continue without it' : joined === 2 ? 'Play' : 'Play the computer';
+    $('start').textContent = paused ? 'Continue without it' : 'Play';
     $('hint').textContent = GAMES[kind].HOW + (joined ? '' : ' No phone? Move the pointer to aim and click to swing.');
   }
 
-  for (const id in GAMES) {
-    const label = document.createElement('label'), input = document.createElement('input'), span = document.createElement('span');
-    Object.assign(input, { type: 'radio', name: 'game', value: id, checked: id === kind });
-    input.addEventListener('change', () => { kind = id; render(); });
-    span.textContent = GAMES[id].TITLE;
-    label.append(input, span);
-    $('games').append(label);
+  function choices(box, titles, picked, pick) {
+    for (const id in titles) {
+      const label = document.createElement('label'), input = document.createElement('input'), span = document.createElement('span');
+      Object.assign(input, { type: 'radio', name: box, value: id, checked: id === picked });
+      input.addEventListener('change', () => { pick(id); render(); });
+      span.textContent = titles[id];
+      label.append(input, span);
+      $(box).append(label);
+    }
   }
+  choices('games', Object.fromEntries(Object.entries(GAMES).map(([id, g]) => [id, g.TITLE])), kind, id => (kind = id));
+  choices('modes', MODES, mode, id => {
+    mode = id;
+    if (mode === 'solo' && slots[1]) { slots[1].conn.send({ t: 'full' }); leave(slots[1].conn); }
+  });
 
   // Runs the countdown. A resumed game keeps its score.
   function begin(fresh) {
     if (fresh) game = null;
+    table.views = mode === 'split' ? [0, 1] : [0];
     game ??= GAMES[kind].create(table);
     paused = false;
     countdown = COUNTDOWN;

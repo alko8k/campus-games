@@ -21,12 +21,12 @@ button:focus-visible, input:focus-visible { outline: 4px solid #2f7de1; outline-
 #slots li + li::before { background: var(--p1); }
 #slots li.empty { font-weight: 400; }
 #slots li.empty::before { background: none; border: 3px dashed #6b7a8d; }
-#games { border: 0; padding: 0; margin-bottom: 1.4em; display: flex; flex-wrap: wrap; gap: 8px; }
-#games legend { margin-bottom: 6px; }
-#games input { position: absolute; opacity: 0; }
-#games span { display: block; padding: .6em 1em; border: 2px solid var(--ink); border-radius: 12px; font-weight: 700; cursor: pointer; }
-#games input:checked + span { background: var(--ink); color: #fff; }
-#games input:focus-visible + span { outline: 4px solid #2f7de1; outline-offset: 3px; }
+.pick { border: 0; padding: 0; margin-bottom: 1.4em; display: flex; flex-wrap: wrap; gap: 8px; }
+.pick legend { margin-bottom: 6px; }
+.pick input { position: absolute; opacity: 0; }
+.pick span { display: block; padding: .6em 1em; border: 2px solid var(--ink); border-radius: 12px; font-weight: 700; cursor: pointer; }
+.pick input:checked + span { background: var(--ink); color: #fff; }
+.pick input:focus-visible + span { outline: 4px solid #2f7de1; outline-offset: 3px; }
 #sound, #menu { position: absolute; right: 16px; bottom: 16px; z-index: 1; background: var(--paper); color: var(--ink); border: 0; border-radius: 12px; padding: .6em 1em; font-weight: 700; }
 #menu { right: auto; left: 16px; }
 #hint { margin-top: 1em; min-height: 1.4em; }
