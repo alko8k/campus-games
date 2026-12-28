@@ -148,6 +148,7 @@ export function create(table) {
   function trailOf(x, view, s, now) {
     const t = trail[view][s], cam = cams[view], half = view;
     const a = toStage(swords[s].localToWorld(mid.set(0, 0.45, 0)), cam, half), b = toStage(swords[s].localToWorld(tip.set(0, 0.97, 0)), cam, half);
+    if (t.at(-1)?.now === now) return;
     t.push({ a, b, now });
     while (now - t[0].now > 0.12) t.shift();
     for (let i = 1; i < t.length; i++) {
@@ -220,10 +221,15 @@ export function create(table) {
       table.sound(200, 0.4, 0.15);
       if (e.type === 'fell') { table.call(`${nameOf(foe)} fell in!`); table.sound(120, 0.4, 0.5); }
     },
-    result: () => (g.winner === null || g.phase !== 'over' || lastNow - g.since < 2.6 ? null : { winner: g.winner, text: `${g.rounds[g.winner]} to ${g.rounds[1 - g.winner]}` }),
+    result: () => (g.winner === null || g.phase !== 'over' || lastNow - g.since < 3.25 ? null : { winner: g.winner, text: `${g.rounds[g.winner]} to ${g.rounds[1 - g.winner]}` }),
     draw(x, now, view) {
       const dt = Math.min(0.1, Math.max(0, now - lastNow));
       lastNow = now;
+      if (g.phase === 'over') {
+        // Hold the winning slash and the early arc of the fall at 40% speed.
+        const elapsed = Math.max(0, now - g.since);
+        now -= Math.min(0.65, elapsed * 0.6);
+      }
       shown = g.phase === 'ready' ? 0 : shown + (-g.push * STEP - shown) * Math.min(1, dt * 9);
       for (const s of [0, 1]) { pose(s, now); aimCamera(s, now); }
       splash(now);
