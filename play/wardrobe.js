@@ -1,5 +1,9 @@
 // Phone and host share a small vocabulary. Never pass arbitrary materials over the wire.
 export const choices = {
+  outfit: ['Classic', 'Hoodie', 'Varsity jacket', 'Jersey'],
+  glasses: ['None', 'Round'],
+  bag: ['None', 'Backpack'],
+  hat: ['None', 'Cap', 'Goose'],
   skin: ['Default', 'Porcelain', 'Peach', 'Honey', 'Bronze', 'Umber', 'Espresso'],
   hair: ['Default', 'Swoop', 'Curls', 'Buzz'],
   color: ['Default', 'Ink', 'Chestnut', 'Blond', 'Rose', 'Teal'],

@@ -1,4 +1,5 @@
 // The 3D stage: loads the Blender models, lights scenes, and draws them behind the flat canvas used for scores and text.
+import { clothes } from './play/clothes.js';
 import * as THREE from './vendor/three.js';
 export { THREE };
 
@@ -136,6 +137,7 @@ export function person(side) {
   const head = part('Head');
   for (const n of ['Smile', 'Ouch', 'Hair']) head.attach(part(n)); // so the face and hair turn with the head
   const p = { root, head, body: part('Body'), left: part('HandL'), right: part('HandR'), footL: part('FootL'), footR: part('FootR') };
+  clothes(p, look, SHIRT[side]);
   const rest = Object.fromEntries(Object.entries(p).map(([k, o]) => [k, o.position.clone()]));
   // Back to a standing pose with a little breathing. Call it first each frame, then change what you need.
   p.stand = now => {
