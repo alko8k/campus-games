@@ -1,9 +1,9 @@
-import { newGame, roll, score, knock, PINS, FRAMES } from './bowling-rules.js';
+import { newGame, roll, score, knock, hook, path, PINS, FRAMES } from './bowling-rules.js';
 import { scoreboard, text, COLORS } from './draw.js';
 import { THREE, newScene, bay, person, model, paint, point, camera, render } from './world.js';
 
 export const TITLE = 'Bowling';
-export const HOW = 'Tilt to aim, flick hard and straight: only the pocket strikes. Three frames each.';
+export const HOW = 'Tilt to aim. Raise or lower the tip for spin, then flick forward.';
 
 // Metres. The lane runs towards -Z; HW is one rules unit across, END is the front pin (models/bowling.py matches).
 const HW = 0.9, LY = 0.08, END = 4.2, ROW = 0.26, R = 0.15, PH = 0.522;
@@ -19,6 +19,7 @@ export function create(table) {
   let cheer = false, push = 0, last = 0, fling = [], phase = 'aim', since = 0, ball = null, shown = [...g.standing], down = [], plan = 0, side = 0;
 
   function turn(now) {
+    guides = [];
     phase = 'aim'; since = now; ball = null; down = [];
     side = g.turn; shown = [...g.standing];
     const first = PINS.find((_, i) => shown[i]);
@@ -27,17 +28,21 @@ export function create(table) {
     say(1 - side, 'Wait', `${nameOf(side)}'s turn`);
   }
 
+  let guides = [];
+  const curve = () => isCpu(side) ? 0 : hook(hands[side][1]);
   const aimX = () => clamp(hands[side][0] * 2);
 
   function throwBall(s, power, travel, now, x0 = aimX()) {
     if (phase !== 'aim' || s !== side || (travel && Math.abs(travel[0]) > 0.85)) return;
-    ball = { x0, curve: travel ? travel[0] * 0.7 : 0, power, t0: now, T: 1.7 - power * 0.9 };
+    // A flick can disturb the aim. Use the guide from just before release.
+    const guide = !isCpu(side) && travel && !table.touch?.(side) && guides.findLast(v => v.at <= now - 0.1);
+    ball = { x0: guide ? guide.x : x0, curve: guide ? guide.curve : curve(), power, t0: now, T: 1.7 - power * 0.9 };
     phase = 'roll';
     table.sound(150 + power * 100, 0.3, 0.3);
   }
 
   function land(now) {
-    const x = ball.x0 + ball.curve;
+    const x = path(ball.x0, ball.curve, 1);
     down = Math.abs(x) > 1 ? [] : knock(shown, x, Math.random, ball.power);
     const e = roll(g, down);
     phase = 'settle'; since = now;
@@ -85,7 +90,7 @@ export function create(table) {
 
   // Where the ball is once rolling: q is 0 at release and 1 at the front pin, which it reaches at t0 + T as the rules expect.
   function rolling(q) {
-    const u = ball.x0 + ball.curve * Math.min(1.25, q) ** 2, off = unit((Math.abs(u) - 1) / 0.12);
+    const u = path(ball.x0, ball.curve, q), off = unit((Math.abs(u) - 1) / 0.12);
     const z = mix(-0.25, -END, q);
     return [mix(u * HW, Math.sign(u) * 1.1, off), LY + R - off * 0.055, z];
   }
@@ -154,6 +159,10 @@ export function create(table) {
     },
     swing: (s, power, travel, now) => throwBall(s, power, travel, now),
     update(now) {
+      if (phase === 'aim' && !isCpu(side)) {
+        guides.push({ at: now, x: aimX(), curve: curve() });
+        while (guides[0].at < now - 0.25) guides.shift();
+      }
       if (phase === 'aim' && isCpu(side)) {
         table.aim(side, [plan / 2, 0.7, 0.7]);
         if (now - since > 1.2) throwBall(side, 0.55 + Math.random() * 0.4, null, now, clamp(plan));
@@ -194,7 +203,8 @@ export function create(table) {
       dotPaint.color.set(COLORS[side]); haloPaint.color.set(COLORS[side]);
       dots.forEach((d, i) => {
         d.visible = phase === 'aim';
-        d.position.set(aimX() * HW, LY + 0.035, -0.45 - i * 0.33);
+        const q = (i + 1) / dots.length;
+        d.position.set(path(aimX(), curve(), q) * HW, LY + 0.035, mix(-0.25, -END, q));
         d.scale.setScalar(0.027 + 0.008 * Math.sin(now * 7 - i * 0.8));
       });
 

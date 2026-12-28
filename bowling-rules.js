@@ -17,6 +17,10 @@ export function knock(standing, x, rand, power = 0.5) {
   return down;
 }
 
+// Match the visible guide. Level gives a straight roll, raising the tip hooks left, lowering it hooks right.
+export const hook = up => Math.max(-0.48, Math.min(0.48, (0.5 - up) * 1.1));
+export const path = (x, curve, q) => x + curve * Math.min(1.25, q) ** 2;
+
 export const rack = () => Array(10).fill(true);
 export const newGame = () => ({ turn: 0, frame: 0, frames: [[[]], [[]]], tie: [[], []], standing: rack(), winner: null });
 
