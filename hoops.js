@@ -1,4 +1,4 @@
-import { newShootout, shoot, tick, hoopAt, FLIGHT, IN } from './hoops-rules.js';
+import { newShootout, shoot, tick, hoopAt, golden, FLIGHT, IN } from './hoops-rules.js';
 import { split, scoreboard, text, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, eyes, model, point, render, toStage } from './world.js';
 
@@ -15,12 +15,12 @@ export function create(table) {
   const { isCpu, say, hands, views } = table;
   const aimOf = s => clamp(hands[s][0] / 0.5);
   const history = [[], []], popups = [null, null];
-  let g = null, clock = 0, warned = false, cpuAt = null, cpuError = 0;
+  let celebrateUntil = 0, g = null, clock = 0, warned = false, cpuAt = null, cpuError = 0;
 
   function swing(side, power, travel, now) {
-    if (!g || (travel && Math.abs(travel[0]) > 0.75)) return;
+    if (!g || (travel && !table.touch?.(side) && Math.abs(travel[0]) > 0.75)) return;
     // Flicking disturbs the aim, so use where the hand pointed just before.
-    const before = history[side].findLast(h => h.at <= now - 0.1);
+    const before = travel && !table.touch?.(side) && history[side].findLast(h => h.at <= now - 0.1);
     if (!shoot(g, side, before ? before.aim : aimOf(side), now)) return;
     table.sound(500 + power * 200, 0.25);
   }
@@ -28,14 +28,14 @@ export function create(table) {
   function computer(now) {
     const s = [0, 1].find(isCpu);
     if (s === undefined) return;
-    cpuAt ??= now + 1.3 + Math.random() * 0.6;
+    cpuAt ??= now + (1.3 + Math.random() * 0.6) / (table.difficulty ?? 1);
     // One error per shot, so the hand holds still on it instead of jittering.
     const r = clamp(hoopAt(g, Math.max(now, cpuAt) + FLIGHT) + cpuError) * 0.5;
     table.aim(s, [r, 0.6, Math.sqrt(0.64 - r * r)]);
     if (now < cpuAt || now < g.ready[s]) return;
     shoot(g, s, aimOf(s), now);
     cpuAt = null;
-    cpuError = (Math.random() - 0.5) * 0.5;
+    cpuError = (Math.random() - 0.5) * 0.5 / (table.difficulty ?? 1);
   }
 
   const scene = newScene({ focus: [0, 1, 0], reach: 4.2 });
@@ -47,6 +47,13 @@ export function create(table) {
     const eye = views.includes(s) ? eyes(s, p, 58) : null;
     const held = model('hoops', 'Ball'), mine = model('hoops', 'Ball'), theirs = model('hoops', 'Ball');
     const paint = new THREE.MeshBasicMaterial({ color: COLORS[s], toneMapped: false });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xffc323, metalness: 0.55, roughness: 0.24, emissive: 0x674300 });
+    function coat(ball) {
+      let panels;
+      ball.traverse(o => { if (o.isMesh && o.material.name === 'Leather') panels = o; });
+      const plain = panels.material;
+      return on => { panels.material = on ? gold : plain; };
+    }
     const dots = Array.from({ length: DOTS }, (_, i) => {
       const d = new THREE.Mesh(dotShape, paint);
       d.scale.setScalar(0.02 + i * 0.0035); // further ones are bigger, so they look alike
@@ -70,7 +77,7 @@ export function create(table) {
     own.add(mine, ...dots);
     other.add(theirs);
     scene.add(court, p.root, stand, net, own, other);
-    return { p, eye, stand, net, held, ownHeld, mine, theirs, dots };
+    return { p, eye, stand, net, held, ownHeld, mine, theirs, dots, coatHeld: [held, ownHeld].map(coat), coatThrown: [mine, theirs].map(coat) };
   });
 
   const UP = new THREE.Vector3(0, 1, 0), from = new THREE.Vector3();
@@ -115,7 +122,7 @@ export function create(table) {
     if (shot && !made && late > 0 && late < 0.5) stand.position.x = net.position.x += Math.sin(late * 70) * 0.03 * (0.5 - late);
 
     const up = age < 0.45 ? Math.sin(age / 0.45 * Math.PI) : 0; // jump and follow-through
-    const cheer = made && late > 0.1 && late < 1 ? Math.abs(Math.sin((late - 0.1) / 0.9 * Math.PI * 2)) : 0;
+    const cheer = made && now < celebrateUntil && shot.land >= g.end ? Math.abs(Math.sin(late * 8)) : made && late > 0.1 && late < 1 ? Math.abs(Math.sin((late - 0.1) / 0.9 * Math.PI * 2)) : 0;
     const sad = shot && !made && late > 0 && late < 1 ? Math.sin(late * Math.PI) : 0;
     p.stand(now);
     p.face(sad ? 'ouch' : 'smile');
@@ -134,6 +141,8 @@ export function create(table) {
 
     // A new ball pops into the hand when they can shoot again.
     const fresh = now - g.ready[s];
+    for (const coat of sides[s].coatHeld) coat(golden(g, s));
+    for (const coat of sides[s].coatThrown) coat(shot?.gold);
     held.visible = fresh >= 0;
     held.scale.setScalar(Math.min(1, 0.4 + fresh * 5));
 
@@ -151,22 +160,36 @@ export function create(table) {
     dots.forEach((d, i) => arc(d.position, release(s, aim), LANE[s] + aim * WIDE, 0.03 + (i + (now * 1.5) % 1) * 0.095));
   }
 
+  // What your next ball is worth, in your own view only.
+  function bonus(x, s, now) {
+    if (golden(g, s) && now >= g.ready[s]) {
+      x.fillStyle = '#ffcf34';
+      x.beginPath(); x.roundRect(-108, 824, 216, 52, 16); x.fill();
+      text(x, 'Gold ball +2', 0, 851, 30, INK);
+    }
+    if (g.streak[s] >= 2) {
+      x.fillStyle = INK;
+      x.beginPath(); x.roundRect(-138, 132, 276, 46, 18); x.fill();
+      text(x, g.streak[s] === 2 ? 'Next basket +1' : `${g.streak[s]} in a row  •  +1`, 0, 156, 26, COLORS[s]);
+    }
+  }
+
   // Points pop up above the hoop, kept inside `half`, the view through `cam`.
   function pop(x, s, now, cam, half) {
     const won = popups[s], old = won ? now - won.at : 9;
     if (old >= 1.1) return;
-    const str = won.str;
+    const str = won.miss && s !== cam.userData.side ? 'Miss' : won.str, size = s === cam.userData.side ? 72 : 46;
     const [px, py] = toStage([LANE[s] + hoopAt(g, now) * WIDE, RIM + 0.95 + old * 0.3, HOOPZ], cam);
-    text(x, '', 0, 0, 72); x.lineWidth = 14; x.strokeStyle = INK; x.lineJoin = "round"; // sets the font, so it can be measured
+    text(x, '', 0, 0, size); x.lineWidth = 14; x.strokeStyle = INK; x.lineJoin = "round"; // sets the font, so it can be measured
     const mid = views.length > 1 ? 400 + cam.userData.half * 800 : 800, room = x.measureText(str).width / 2 + 20;
     const cx = Math.max(half.L + room, Math.min(half.R - room, px - mid));
-    x.strokeText(str, cx, py); text(x, str, cx, py, 72, COLORS[s]);
+    x.strokeText(str, cx, py); text(x, str, cx, py, size, COLORS[s]);
   }
 
   return {
     begin(now) {
       if (!g) g = newShootout(now);
-      else g.shots = [null, null];
+      // A resume keeps both in-flight shots on the paused match clock.
       clock = now; cpuAt = null;
       for (const s of [0, 1]) say(s, 'Shoot!', 'Tilt to aim, flick to shoot');
     },
@@ -178,10 +201,19 @@ export function create(table) {
         while (history[s][0].at < now - 0.5) history[s].shift();
       }
       computer(now);
+      if (now < celebrateUntil && g.shots.every(shot => !shot || shot.scored)) return;
       const e = tick(g, now);
       if (e?.type === 'shot') {
         const { side, points, swish, streak } = e, str = `${swish && points ? 'Swish! ' : ''}+${points}`;
-        if (points) popups[side] = { str, at: now };
+        const shot = g.shots[side];
+        if (points && shot.land >= g.end) {
+          celebrateUntil = now + 1.35;
+          table.call('At the buzzer!');
+          table.shake();
+          say(1 - side, 'At the buzzer!', table.nameOf(side));
+        }
+        const miss = shot.aim < hoopAt(g, shot.land) ? 'Aim right' : 'Aim left';
+        popups[side] = { str: points ? str : miss, miss: !points, at: now };
         say(side, points ? str : 'Miss', !points ? 'Slower reload' : streak >= 3 ? `${streak} in a row!` : '', points ? 60 : 150);
         table.sound(points ? 500 + points * 120 : 180, 0.3, 0.2);
         if (swish) table.shake();
@@ -198,8 +230,8 @@ export function create(table) {
       g ??= newShootout(now);
       pose(0, now); pose(1, now);
       render(scene, views.map(s => sides[s].eye.cam), now);
-      split(x, view, (v, half) => { for (const s of [0, 1]) pop(x, s, now, sides[v].eye.cam, half); }, views);
-      scoreboard(x, g.score, [table.nameOf(0), table.nameOf(1)], Math.max(0, Math.ceil(g.end - clock)));
+      split(x, view, (v, half) => { bonus(x, v, now); for (const s of [1 - v, v]) pop(x, s, now, sides[v].eye.cam, half); }, views);
+      scoreboard(x, g.score, [table.nameOf(0), table.nameOf(1)], Math.max(0, Math.ceil(g.end - (shown ? clock : now))));
       g = shown;
     },
   };

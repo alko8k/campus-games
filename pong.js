@@ -1,16 +1,16 @@
-import { newGame, swing, tick, restartPoint, receiver, height, BOUNCE, SERVE } from './pong-rules.js';
-import { split, scoreboard } from './draw.js';
+import { newGame, swing, tick, restartPoint, receiver, height, across, BOUNCE, SERVE } from './pong-rules.js';
+import { split, scoreboard, text, INK } from './draw.js';
 import { newScene, bay, person, eyes, model, paint, point, render, toStage } from './world.js';
 
 export const TITLE = 'Ping pong';
-export const HOW = 'One swing, right as the ring closes: early or late loses the point. First to 7, win by 2.';
+export const HOW = 'Tilt to place a shot. Swing once as the ring closes. First to 7, win by 2.';
 export const PRESS = true; // in touch mode, swing on press rather than release
 
-const TOP = 0.76, REACH = [1.5, -1.5], RIGHT = [0.3, -0.3]; // table height, where each player meets the ball, and their paddle side, in metres
+const TOP = 0.76, REACH = [1.5, -1.5], RIGHT = [0.18, -0.18], WIDE = 0.5; // table height, where each player meets the ball, their paddle side, in metres, and how much of the sideways aim to show
 
 export function create(table) {
-  const { isCpu, nameOf, say, hands, views } = table, g = newGame(), swungAt = [-9, -9];
-  let cpuAt = null, bounced = false;
+  const { isCpu, nameOf, say, hands, views } = table, g = newGame(), swungAt = [-9, -9], stood = [0, 0]; // stood: how far along x each player has stepped, for drawing
+  let cpuAt = null, bounced = false, drawnAt = 0, shot = null, from = [0, 0]; // shot, from: the last ball drawn, and where they stood when it was hit
 
   function announceServe() {
     table.call(`${nameOf(g.server)} to serve`);
@@ -20,23 +20,25 @@ export function create(table) {
 
   function hit(s, power, travel, now, lag) {
     swungAt[s] = now;
-    const e = swing(g, s, power, now, lag);
+    const aim = isCpu(s) ? Math.random() - 0.5 : hands[s][0];
+    const e = swing(g, s, power, now, lag, aim, travel?.[0] ?? 0);
     if (!e) return;
     if (e.type === 'early') { table.call('Too early!'); table.sound(180, 0.3, 0.2); return say(s, 'Too early', 'You lose the point', 150); }
     bounced = false;
     cpuAt = null;
     if (power > 0.6) table.shake();
-    if (e.quality === 'perfect') table.call('Perfect!');
-    say(s, g.ball.out ? 'Too wild' : 'Nice hit', e.quality === 'serve' ? '' : e.quality, 40);
+    if (e.smash) { table.call('Smash!'); table.shake(); }
+    else if (e.quality === 'perfect') table.call('Perfect!');
+    say(s, g.ball.out ? 'Too wild' : Math.abs(g.ball.spin) > 0.1 ? 'Sidespin!' : 'Nice hit', e.quality === 'serve' ? '' : e.quality, 40);
     table.sound(620 + power * 300, 0.4);
   }
 
   function computer(now) {
-    const s = [0, 1].find(isCpu);
+    const s = [0, 1].find(isCpu), skill = table.difficulty ?? 1;
     if (s === undefined) return;
     if (g.phase === 'serve' && g.server === s && now - g.since > 1.3) hit(s, 0.4, null, now, 0);
     else if (g.phase === 'rally' && receiver(g) === s && !g.ball.out) {
-      if (cpuAt === null) cpuAt = Math.random() < 0.06 + g.rally * 0.012 ? Infinity : g.ball.t0 + g.ball.T + (Math.random() - 0.5) * 0.18;
+      if (cpuAt === null) cpuAt = Math.random() < (0.06 + g.rally * 0.012 + Math.abs(g.ball.z1 - g.ball.z0) * 0.08) / skill ? Infinity : g.ball.t0 + g.ball.T + (Math.random() - 0.5) * 0.18 / skill;
       if (now >= cpuAt) hit(s, 0.1 + Math.random() * 0.6, null, now, 0);
     }
   }
@@ -66,6 +68,7 @@ export function create(table) {
   function pose(p, s, now) {
     const arc = arcOf(s, now);
     p.stand(now);
+    p.root.position.x = stood[s];
     p.body.rotation.y = p.head.rotation.y = -arc * 0.35;
     p.head.rotation.x = 0.08;
     p.right.position.set(-0.30 + arc * 0.22, 0.86 + arc * 0.14, 0.30 + arc * 0.24);
@@ -77,13 +80,20 @@ export function create(table) {
   function look(e, s, now) {
     const arc = arcOf(s, now), [r, u, f] = hands[s];
     e.hold([-0.33 + arc * 0.22, 1.05 + arc * 0.1, 0.62 + arc * 0.2], [r - arc * 1.1, u + 0.25, f + arc * 0.5]);
+    e.root.position.x = stood[s];
     e.cam.position.set(-0.04, 1.52, 0.02);
     e.cam.rotation.x = -0.2 + arc * 0.03;
   }
 
   function flight(p) {
-    const { from, out } = g.ball, along = (a) => a[from] + (a[1 - from] - a[from]) * p;
-    return [along(RIGHT), TOP + 0.045 + height(p, out) * 0.62, along(REACH)];
+    const { from, out } = g.ball, along = a => a[from] + (a[1 - from] - a[from]) * p;
+    return [across(g.ball, p) * WIDE, TOP + 0.045 + height(p, out) * 0.62, along(REACH)];
+  }
+
+  function pill(x, str, cx, top, width, size, back, color) {
+    x.fillStyle = back;
+    x.beginPath(); x.roundRect(cx - width / 2, top, width, 54, 21); x.fill();
+    text(x, str, cx, top + 28, size, color);
   }
 
   return {
@@ -104,22 +114,33 @@ export function create(table) {
     },
     result: () => (g.winner === null ? null : { winner: g.winner, text: `${Math.max(...g.score)} to ${Math.min(...g.score)}` }),
     draw(x, now, view) {
+      const p = g.ball ? (now - g.ball.t0) / g.ball.T : 0, ease = 1 - Math.exp(-Math.min(0.1, Math.max(0, now - drawnAt)) * 6);
+      drawnAt = now;
+      if (shot !== g.ball) { shot = g.ball; from = [...stood]; }
+      // Step across to where the ball will arrive, late enough that your paddle never hides it on the way.
+      for (const s of [0, 1]) {
+        if (shot && s !== shot.from) stood[s] = from[s] + (shot.z1 * WIDE - RIGHT[s] - from[s]) * Math.min(1, p) ** 2;
+        else stood[s] += ((shot ? shot.z0 * WIDE - RIGHT[s] : 0) - stood[s]) * ease;
+      }
       people.forEach((p, s) => pose(p, s, now));
       own.forEach((e, i) => look(e, views[i], now));
-      const p = g.ball ? (now - g.ball.t0) / g.ball.T : 0;
       trail.forEach((t, i) => { const q = p - (i + 1) * 0.025; t.visible = !!g.ball && q > 0 && p < 1.6; if (t.visible) t.position.set(...flight(q)); });
       ball.visible = p < 1.6;
-      if (g.ball) ball.position.set(...flight(p));
-      else ball.position.set(-RIGHT[g.server] * 0.3, TOP + 0.3 + Math.abs(Math.sin(now * 3)) * 0.14, REACH[g.server] * 0.8);
+      if (g.ball) {
+        ball.position.set(...flight(p));
+        ball.rotation.y = p * g.ball.spin * 120;
+      } else ball.position.set(stood[g.server] - RIGHT[g.server] * 0.5, TOP + 0.3 + Math.abs(Math.sin(now * 3)) * 0.14, REACH[g.server] * 0.8);
       render(scene, own.map(e => e.cam), now);
       split(x, view, s => {
-        // The ring closes on the player at the moment they should swing.
         if (!g.ball || g.ball.out || p >= 1.05 || s !== receiver(g)) return;
+        // The ring closes on the player at the moment they should swing.
         const left = Math.max(0, 1 - p), i = views.indexOf(s), [cx, cy, m] = toStage(flight(1), own[i].cam);
         x.strokeStyle = left < 0.12 ? '#fff' : 'rgb(255 255 255 / .75)';
         x.lineWidth = left < 0.12 ? 11 : 6;
         x.beginPath(); x.arc(cx - (views.length > 1 ? 400 + i * 800 : 800), cy, (0.07 + left * 0.45) * m, 0, 7); x.stroke();
+        if (g.rally >= 3) pill(x, 'Perfect hit to smash', 0, 836, 304, 26, '#ffe066', INK);
       }, views);
+      if (g.rally > 1) pill(x, `Rally ${g.rally}`, 800, 135, 194, 32, INK);
       scoreboard(x, g.score, [nameOf(0), nameOf(1)]);
     },
   };
