@@ -31,6 +31,14 @@ export function start(code) {
   let touch = false, sawMotion = false, sentAim = 0, swingOnPress = false;
   try { $('name').value = localStorage.name || ''; $('force').value = localStorage.flick || 5; } catch { $('force').value = 5; }
 
+  function handed(left) {
+    $('lefty').setAttribute('aria-pressed', String(left));
+    $('quick').style.flexDirection = left ? 'row' : 'row-reverse';
+    $('settings').style.textAlign = left ? 'left' : 'right';
+    try { localStorage.lefty = String(left); } catch {}
+  }
+  $('lefty').onclick = () => handed($('lefty').getAttribute('aria-pressed') !== 'true');
+  try { handed(localStorage.lefty === 'true'); } catch { handed(false); }
   const say = (big, sub = '') => { $('big').textContent = big; $('sub').textContent = sub; };
   const send = m => conn?.open && conn.send(m);
 

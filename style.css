@@ -65,3 +65,4 @@ button:focus-visible, input:focus-visible { outline: 4px solid #2f7de1; outline-
 #quick { display:flex; justify-content:space-around; align-items:center; gap:6px; font-weight:700 }
 #quick button { background:#ffffffb0; color:var(--ink); border:0; border-radius:12px; padding:.7em }
 #impact { min-width:4.5em; font-variant-numeric:tabular-nums }
+#settings #lefty[aria-pressed=true] { background:var(--ink); color:white }
