@@ -2,7 +2,7 @@
 import * as THREE from './vendor/three.js';
 export { THREE };
 
-const FILES = ['person', 'bay', 'pong', 'hoops', 'longboat', 'bowling', 'geese', 'wall', 'boxing', 'sword'];
+const FILES = ['person', 'bay', 'pong', 'hoops', 'longboat', 'bowling', 'geese', 'wall', 'boxing', 'sword', 'arm'];
 const SKIN = ['#f0c39c', '#c68a60'], HAIR = ['#6b3f23', '#2a1f1b'], SHIRT = ['#ffc53d', '#ff6f59'];
 const models = {};
 let renderer, canvas, room, ripples, lastSun;
@@ -83,7 +83,8 @@ function rippleMap() {
 
 // The view behind every outdoor game: sea, mountains (towards -Z), clouds and firs. deck: false leaves only water.
 // firs is a list of [x, z, size]. turn spins the mountains, in radians, for cameras that look another way.
-export function bay(scene, { deck = true, sea = -1.2, turn = 0, firs = [[-8.5, -11, 1.25], [-11.5, -13, 1.6], [-6.3, -15, 1.1], [8.2, -11.5, 1.35], [11.4, -13, 1.15], [6.2, -16, 1]] } = {}) {
+// around: true puts the same view behind too, for two players who face each other.
+export function bay(scene, { deck = true, sea = -1.2, turn = 0, around = false, firs = [[-8.5, -11, 1.25], [-11.5, -13, 1.6], [-6.3, -15, 1.1], [8.2, -11.5, 1.35], [11.4, -13, 1.15], [6.2, -16, 1]] } = {}) {
   const water = new THREE.Mesh(new THREE.PlaneGeometry(480, 480), new THREE.MeshStandardMaterial({ color: '#2f86ad', roughness: 0.24, metalness: 0.1, normalMap: ripples, normalScale: new THREE.Vector2(0.55, 0.55) }));
   water.rotation.x = -Math.PI / 2;
   water.position.y = sea;
@@ -95,6 +96,7 @@ export function bay(scene, { deck = true, sea = -1.2, turn = 0, firs = [[-8.5, -
   });
   far.rotation.y = turn;
   scene.add(water, far);
+  if (around) { const back = far.clone(); back.rotation.y = turn + Math.PI; scene.add(back); firs = [...firs, ...firs.map(([x, z, s]) => [-x, -z, s])]; }
   if (firs.length) {
     // Each fir stands on its own little island so it never floats.
     for (const [x, z, s] of firs) {
@@ -129,7 +131,46 @@ export function person(side) {
   p.face = mood => { head.getObjectByName('Smile').visible = mood !== 'ouch'; head.getObjectByName('Ouch').visible = mood === 'ouch'; };
   p.face('smile');
   p.stand(0);
+  const arms = [[-1, p.right], [1, p.left]].map(([k, hand]) => arm(root, side, [k * 0.15, 0.95, 0], [k * 0.6, -0.8, -0.4], hand));
+  root.userData.pose = () => arms.forEach(bend => bend());
   return p;
+}
+
+// An arm from a shoulder to a hand, with an elbow that bends towards `out`. render() calls it, after the game has moved the hand.
+function arm(root, side, shoulder, out, hand) {
+  const upper = model('arm', 'Upper'), fore = model('arm', 'Fore'), from = new THREE.Vector3(...shoulder), pole = new THREE.Vector3(...out);
+  const wrist = new THREE.Vector3(), elbow = new THREE.Vector3(), along = new THREE.Vector3();
+  for (const o of [upper, fore]) { paint(o, 'Shirt', SHIRT[side]); paint(o, 'Skin', SKIN[side]); root.add(o); }
+  const limb = (o, a, b) => {
+    o.position.copy(a);
+    o.scale.y = along.subVectors(b, a).length() || 0.01;
+    o.quaternion.setFromUnitVectors(UP, along.normalize());
+  };
+  return () => {
+    wrist.set(0, -0.05, 0).applyQuaternion(hand.quaternion).add(hand.position);
+    const span = wrist.distanceTo(from), bone = Math.max(0.28, span / 2 + 0.005); // stretches a little rather than letting go
+    along.subVectors(wrist, from).normalize();
+    elbow.copy(pole).addScaledVector(along, -pole.dot(along)).normalize().multiplyScalar(Math.sqrt(bone * bone - span * span / 4));
+    elbow.add(from).addScaledVector(along, span / 2);
+    limb(upper, from, elbow);
+    limb(fore, elbow, wrist);
+  };
+}
+
+// What a player sees through their own eyes: a camera, and their arm reaching into view. Move root exactly like the player's
+// person(side).root, which is hidden in their own view. cam sits in the same space: x is their left, y up, z ahead, and
+// cam.rotation.x looks up or down. Add held items to `hand`, then call hold(position, table.hands[side]) every frame.
+export function eyes(side, own, fov = 62) {
+  const root = new THREE.Group(), cam = camera(fov, [0, 1.5, 0.1], [0, 1.5, -1]);
+  cam.rotation.set(0, Math.PI, 0, 'YXZ');
+  cam.userData.side = side;
+  const reach = new THREE.Group(), hand = paint(paint(model('person', 'HandR'), 'Skin', SKIN[side]), 'Shirt', SHIRT[side]);
+  reach.userData.only = side;
+  if (own) own.root.userData.only = 1 - side;
+  reach.add(hand);
+  reach.userData.pose = arm(reach, side, [-0.3, 1.02, -0.05], [-0.5, -0.8, -0.2], hand);
+  root.add(cam, reach);
+  return { root, cam, hand, hold(at, dir) { hand.position.set(...at); point(hand, dir); } };
 }
 
 const UP = new THREE.Vector3(0, 1, 0), way = new THREE.Vector3();
@@ -147,18 +188,19 @@ export function camera(fov, from, to) {
 }
 
 // Draws a scene through one camera, or two side by side for split screen. An object whose userData.only is 0 or 1
-// shows up in just that player's half.
+// shows up in just that player's view.
 export function render(scene, cameras, now) {
   const dpr = Math.min(2, devicePixelRatio), w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) { renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); }
   ripples.offset.set(now * 0.02, now * 0.013);
   const each = w / cameras.length, only = [];
-  scene.traverse(o => { if (o.userData.only !== undefined) only.push(o); });
+  scene.traverse(o => { o.userData.pose?.(); if (o.userData.only !== undefined) only.push(o); });
   renderer.setScissorTest(cameras.length > 1);
   cameras.forEach((c, i) => {
+    c.userData.half = cameras.length > 1 ? i : undefined;
     frame(c, each / h, 16 / 9 / cameras.length);
-    for (const o of only) o.visible = o.userData.only === i;
+    for (const o of only) o.visible = o.userData.only === (c.userData.side ?? i);
     renderer.setViewport(i * each, 0, each, h);
     renderer.setScissor(i * each, 0, each, h);
     renderer.render(scene, c);
@@ -174,11 +216,13 @@ function frame(c, aspect, base) {
 }
 
 const spot = new THREE.Vector3();
-// Where a 3D point lands on the flat 1600 x 900 stage, for labels and rings. half is 0 or 1 in split screen.
+// Where a 3D point lands on the flat 1600 x 900 stage, for labels and rings. Call it after render.
 // Returns [x, y, pixels per metre there].
-export function toStage(at, cam, half) {
+export function toStage(at, cam) {
+  const { half } = cam.userData;
   const w = canvas.clientWidth, h = canvas.clientHeight, scale = Math.min(w / 1600, h / 900), each = half === undefined ? w : w / 2;
-  cam.updateMatrixWorld();
+  cam.updateWorldMatrix(true, false);
+  cam.matrixWorldInverse.copy(cam.matrixWorld).invert();
   spot.copy(at.isVector3 ? at : way.set(...at)).applyMatrix4(cam.matrixWorldInverse);
   const depth = -spot.z;
   spot.applyMatrix4(cam.projectionMatrix);

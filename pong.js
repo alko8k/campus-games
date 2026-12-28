@@ -1,15 +1,15 @@
 import { newGame, swing, tick, restartPoint, receiver, height, BOUNCE } from './pong-rules.js';
-import { scoreboard } from './draw.js';
-import { newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
+import { split, scoreboard } from './draw.js';
+import { newScene, bay, person, eyes, model, paint, point, render, toStage } from './world.js';
 
 export const TITLE = 'Ping pong';
 export const HOW = 'Swing when the ring closes on you. First to 7, win by 2.';
 export const PRESS = true; // in touch mode, swing on press rather than release
 
-const TOP = 0.76, REACH = [-1.5, 1.5]; // table height, and where each player meets the ball, in metres
+const TOP = 0.76, REACH = [1.5, -1.5], RIGHT = [0.3, -0.3]; // table height, where each player meets the ball, and their paddle side, in metres
 
 export function create(table) {
-  const { isCpu, nameOf, say, hands } = table, g = newGame(), swungAt = [-9, -9];
+  const { isCpu, nameOf, say, hands, views } = table, g = newGame(), swungAt = [-9, -9];
   let cpuAt = null, bounced = false;
 
   function announceServe() {
@@ -41,7 +41,7 @@ export function create(table) {
     }
   }
 
-  const scene = newScene({ focus: [0, 0.8, 0], reach: 3.2 }), cam = camera(29, [0, 1.72, 6.4], [0, 1.2, 0]);
+  const scene = newScene({ focus: [0, 0.8, 0], reach: 3.2 });
   const people = [0, 1].map(person), ball = model('pong', 'Ball');
   const trail = [1, 2, 3, 4, 5].map(i => {
     const t = model('pong', 'Ball');
@@ -49,18 +49,22 @@ export function create(table) {
     t.scale.setScalar(1 - i * 0.12);
     return t;
   });
-  bay(scene);
-  people.forEach((p, s) => {
-    p.root.position.set(s ? 2.02 : -2.02, 0, 0.12);
-    p.root.rotation.y = s ? -1.25 : 1.25; // turned a little towards the camera so faces show
-    const paddle = model('pong', 'Paddle');
-    paint(paddle, 'Back', '#d63a32');
-    p.right.add(paddle);
-  });
-  scene.add(model('pong', 'Table'), ball, ...trail, ...people.map(p => p.root));
+  bay(scene, { around: true });
+  const own = views.map(s => eyes(s, people[s])), paddle = () => paint(model('pong', 'Paddle'), 'Back', '#d63a32');
+  for (const p of people) p.right.add(paddle());
+  for (const e of own) e.hand.add(paddle());
+  for (const [s, o] of [...people.entries(), ...own.map((e, i) => [views[i], e])]) {
+    o.root.position.set(0, 0, s ? -2.05 : 2.05);
+    o.root.rotation.y = s ? 0 : Math.PI;
+  }
+  const board = model('pong', 'Table');
+  board.rotation.y = Math.PI / 2;
+  scene.add(board, ball, ...trail, ...people.map(p => p.root), ...own.map(e => e.root));
+
+  const arcOf = (s, now) => Math.sin(Math.min(1, Math.max(0, (now - swungAt[s]) / 0.32)) * Math.PI);
 
   function pose(p, s, now) {
-    const arc = Math.sin(Math.min(1, Math.max(0, (now - swungAt[s]) / 0.32)) * Math.PI);
+    const arc = arcOf(s, now);
     p.stand(now);
     p.body.rotation.y = p.head.rotation.y = -arc * 0.35;
     p.head.rotation.x = 0.08;
@@ -70,9 +74,16 @@ export function create(table) {
     point(p.right, [r - arc * 1.1, u + 0.25, f + arc * 0.5]); // follows the real hand, plus a clear follow-through
   }
 
+  function look(e, s, now) {
+    const arc = arcOf(s, now), [r, u, f] = hands[s];
+    e.hold([-0.33 + arc * 0.22, 1.05 + arc * 0.1, 0.62 + arc * 0.2], [r - arc * 1.1, u + 0.25, f + arc * 0.5]);
+    e.cam.position.set(-0.04, 1.52, 0.02);
+    e.cam.rotation.x = -0.2 + arc * 0.03;
+  }
+
   function flight(p) {
-    const { from, out } = g.ball, a = REACH[from], b = REACH[1 - from];
-    return [a + (b - a) * p, TOP + 0.045 + height(p, out) * 0.62, 0.12 * (from ? 1 - p : p)];
+    const { from, out } = g.ball, along = (a) => a[from] + (a[1 - from] - a[from]) * p;
+    return [along(RIGHT), TOP + 0.045 + height(p, out) * 0.62, along(REACH)];
   }
 
   return {
@@ -92,21 +103,23 @@ export function create(table) {
       }
     },
     result: () => (g.winner === null ? null : { winner: g.winner, text: `${Math.max(...g.score)} to ${Math.min(...g.score)}` }),
-    draw(x, now) {
+    draw(x, now, view) {
       people.forEach((p, s) => pose(p, s, now));
+      own.forEach((e, i) => look(e, views[i], now));
       const p = g.ball ? (now - g.ball.t0) / g.ball.T : 0;
       trail.forEach((t, i) => { const q = p - (i + 1) * 0.025; t.visible = !!g.ball && q > 0 && p < 1.6; if (t.visible) t.position.set(...flight(q)); });
       ball.visible = p < 1.6;
       if (g.ball) ball.position.set(...flight(p));
-      else ball.position.set(REACH[g.server] * 0.98, TOP + 0.3 + Math.abs(Math.sin(now * 3)) * 0.14, 0.1);
-      render(scene, [cam], now);
-      if (g.ball && !g.ball.out && p < 1.05) {
+      else ball.position.set(-RIGHT[g.server] * 0.3, TOP + 0.3 + Math.abs(Math.sin(now * 3)) * 0.14, REACH[g.server] * 0.8);
+      render(scene, own.map(e => e.cam), now);
+      split(x, view, s => {
         // The ring closes on the player at the moment they should swing.
-        const left = Math.max(0, 1 - p), [cx, cy, m] = toStage(flight(1), cam);
+        if (!g.ball || g.ball.out || p >= 1.05 || s !== receiver(g)) return;
+        const left = Math.max(0, 1 - p), i = views.indexOf(s), [cx, cy, m] = toStage(flight(1), own[i].cam);
         x.strokeStyle = left < 0.12 ? '#fff' : 'rgb(255 255 255 / .75)';
         x.lineWidth = left < 0.12 ? 11 : 6;
-        x.beginPath(); x.arc(cx, cy, (0.12 + left * 0.6) * m, 0, 7); x.stroke();
-      }
+        x.beginPath(); x.arc(cx - (views.length > 1 ? 400 + i * 800 : 800), cy, (0.07 + left * 0.45) * m, 0, 7); x.stroke();
+      }, views);
       scoreboard(x, g.score, [nameOf(0), nameOf(1)]);
     },
   };

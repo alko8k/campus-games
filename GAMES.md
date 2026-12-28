@@ -1,6 +1,6 @@
 # Writing a game
 
-Two people share one laptop screen. Each holds an iPhone in one hand, and the phone is their hand. They are sitting in a
+Each player sees the game through their own eyes, on their own laptop, or on half of a shared one. Each holds an iPhone in one hand, and the phone is their hand. They are sitting in a
 library, so games are played with small wrist movements, rounds last under about 90 seconds, and it must be funny and
 readable at a glance. `pong.js` is the example to copy. Plain JavaScript modules, no libraries, no build step.
 
@@ -33,6 +33,7 @@ and one test, `<id>-test.mjs`, run with `node <id>-test.mjs`, using `node:assert
   available. Read it fresh each frame (the array entries get replaced). Comfortable wrist range is about 0.5 either way
   from the resting pose, and people drift, so be forgiving.
 - `aim(side, [r,u,f])`: moves the computer player's hand (smoothed for you). Only use it for computer sides.
+- `views`: which players this screen shows. `[0]` or `[1]` fills the screen with that player's view, `[0, 1]` splits it.
 - `isCpu(side)`, `nameOf(side)`.
 - `call(text)`: big announcement across the upper middle of the screen, at about y = 215 to 300, for 1.3 seconds.
 - `say(side, big, small, buzz)`: text on that player's phone. `big` is at most about 14 characters. Send on events only,
@@ -53,23 +54,26 @@ real detail (bevels, seams, stripes, trims), solid colours and no textures. Keep
 **World.** In `create`, build one scene and reuse it. Never create geometry, materials or objects in `draw`.
 
 - `newScene({ top, low, sun, focus, reach })`: sky, sunlight and shadows. `reach` is the metres around `focus` that get shadows.
-- `bay(scene, { deck, sea, turn, firs })`: sea, mountains (towards -Z), clouds, firs on islands, and a 12 x 9 m deck at height 0.
+- `bay(scene, { deck, sea, turn, around, firs })`: sea, mountains (towards -Z), clouds, firs on islands, and a 12 x 9 m deck at height 0. `around` adds the view behind too.
 - `person(side)`: the player, 1.7 m tall, facing +Z. `stand(now)` resets the pose, so call it first each frame, then move or turn
-  `head`, `body`, `left`, `right` (the main hand), `footL` and `footR`. Their hands float, with no arms. `face('smile' or 'ouch')`.
+  `head`, `body`, `left`, `right` (the main hand), `footL` and `footR`. Arms follow the hands by themselves. `face('smile' or 'ouch')`.
   Add held items to `right`.
 - `point(hand, table.hands[side])`: turns a hand, and what it holds, to match the player's real phone.
 - `model(file, part)`, `paint(object, materialName, color)`.
+- `eyes(side, person, fov)`: a player's own view: `{ root, cam, hand, hold }`. Make one for each side in `table.views` and pass
+  that side's `person`, which hides them from themselves. Put `root` where the person's root is. Add held items to `hand`, and call
+  `hold([x, y, z], table.hands[side])` each frame to place their real arm in view (x is their left, so their right hand is negative).
+  Move `cam.position` (about [0, 1.5, 0]) and `cam.rotation.x` (up is positive) for looks, lunges and hits.
 - `camera(fov, from, to)`, then `render(scene, [cam], now)`, or `render(scene, [cam0, cam1], now)` for split screen: side 0 on the
-  left, side 1 on the right, each half as wide as it is tall minus a ninth (8:9). Set `object.userData.only = 0` or `1` to show something in one half only.
-  Two people facing each other are simply two people in one scene with a camera behind or inside each.
-- `toStage([x, y, z], cam, half)`: where a 3D point lands on the flat 1600 x 900 stage, plus pixels per metre there. Call it after `render`.
+  left, side 1 on the right, each half as wide as it is tall minus a ninth (8:9). Set `object.userData.only = 0` or `1` to show something in that player's view only.
+- `toStage([x, y, z], cam)`: where a 3D point lands on the flat 1600 x 900 stage, plus pixels per metre there. Call it after `render`.
 
 **Flat layer.** `draw(x, now, view)` moves the models, calls `render`, then draws on `x`: `scoreboard` (y 34 to 118) and `text` from
-`draw.js`. In split screen, `split` draws the divider and clips each half. Keep this layer light. Do not draw scenery, people or objects on it.
+`draw.js`. `split(x, view, paint, table.views)` calls `paint` for each view, and draws the divider if there are two. Keep this layer light. Do not draw scenery, people or objects on it.
 
-Side 0 is always yellow and on the left, side 1 coral and on the right (`COLORS`). Every live phone movement should visibly move
-something, because that is the whole point. Frame the action large: people and props should fill the screen, with sky and
-mountains visible above. Add life: anticipation, follow-through, squash, faces that react, small camera pushes on big moments.
+Side 0 is always yellow and on the left, side 1 coral and on the right (`COLORS`). Games are first person: you see your own arm and what it holds, and your rival across from you or beside you.
+Every live phone movement should visibly move something, because that is the whole point. Keep the rival, the thing to hit and your own hand all easy to see, with sky and
+mountains above. Add life: anticipation, follow-through, squash, faces that react, small camera pushes on big moments.
 
 Wording: plain, friendly, sentence case. Never use the words UBC, Thunderbirds, Wii or Nintendo, or any logo.
 

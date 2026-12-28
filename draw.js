@@ -20,8 +20,14 @@ export function drawStage(canvas, now, shake, game) {
   else drawMenu(now);
 }
 
-// Split screen: calls paint(side, halfView) for each half, with x = 0 at the middle of that half.
-export function split(x, view, paint) {
+// Calls paint(side, itsView) for each player on this screen, with x = 0 at the middle of their part of it.
+export function split(x, view, paint, views = [0, 1]) {
+  if (views.length === 1) {
+    x.save();
+    x.translate(800, 0);
+    paint(views[0], { ...view, L: view.L - 800, R: view.R - 800 });
+    return x.restore();
+  }
   for (const side of [0, 1]) {
     const half = { L: side ? -400 : view.L - 400, R: side ? view.R - 1200 : 400, T: view.T, B: view.B };
     x.save();
