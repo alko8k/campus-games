@@ -20,6 +20,7 @@ export function party(api) {
   const $ = id => document.getElementById(id);
   const mode = $('format'), line = $('series');
   let score = [0,0], pool = [], round = 0, next = null, champion = '', chooser = null;
+  let rotating = false;
   let streak = 0, lastWinner;
   const count = () => api.slots.filter(Boolean).length;
   const reset = () => {
@@ -36,7 +37,10 @@ export function party(api) {
   };
   $('resetSeries').onclick = () => mode.onchange();
   api.on('roster', () => {
-    if (!api.busy && round) reset();
+    if (!rotating && !api.busy && round) {
+      reset();
+      if (mode.value === 'cup') api.select(pool[0]);
+    }
   });
   api.on('result', ({winner,names,kind}) => {
     const name = names[winner];
@@ -62,11 +66,13 @@ export function party(api) {
     if (mode.value === 'cup' && !api.busy && side === chooser && pool.includes(id)) api.select(id);
   }
   function before() {
-    if (champion) reset();
+    if (champion) { reset(); pool = [api.kind, ...pool.filter(k => k !== api.kind)].slice(0,5); }
     if (next) {
       const order = next;
       next = null;
+      rotating = true;
       api.reorder(order);
+      rotating = false;
     }
     chooser = null;
   }
@@ -86,6 +92,11 @@ export function party(api) {
       $('start').textContent = 'New series';
     } else if (cup) {
       line.textContent = 'Campus Cup · ' + score.join(' – ') + (round === 4 ? ' · Sudden death' : ' · First to 3');
+      if (round === 4) {
+        line.append(' · Wait for green. First flick wins. Early flick loses.');
+        $('start').textContent = 'Play tiebreak';
+        return;
+      }
       const note = document.createElement('div');
       note.textContent = chooser === null ? 'First game' : names[chooser] + ' picks next';
       line.append(note);
@@ -111,5 +122,7 @@ export function party(api) {
   return { render, pick, before, get champion() { return champion; },
     get practice() { return mode.value === 'practice'; },
     get capacity() { return ['four','hill'].includes(mode.value) ? 4 : 2; },
-    choices: s => s === chooser ? options() : [] };
+    get sudden() { return mode.value === 'cup' && round === 4; },
+    get tally() { return mode.value === 'cup' ? 'Cup · ' + score.join(' – ') : ''; },
+    choices: s => round < 4 && s === chooser ? options() : [] };
 }

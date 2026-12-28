@@ -1,6 +1,7 @@
 import { lagEstimate } from './play/inputs.js';
 import { demo } from './play/demo.js';
 import { install } from './social/index.js';
+import { podium, showdown } from './play/podium.js';
 import { party } from './play/party.js';
 import { hub } from './play/hub.js';
 import { GAMES } from './games.js';
@@ -55,7 +56,7 @@ export async function start() {
 
   const names = () => [nameOf(0), nameOf(1)];
   const snapshot = () => ({ kind, names: names(), cpu: [isCpu(0), isCpu(1)] });
-  let outcome = null;
+  let outcome = null, ceremony = null;
   function reorder(order) {
     const people = order.map(i => slots[i]);
     slots.forEach((_,s) => {
@@ -185,6 +186,7 @@ export async function start() {
     $('panel').hidden = !!game && !paused && !result;
     $('join').hidden = !!preview || $('panel').hidden;
     $('level').hidden = joined === 2;
+    $('tally').hidden = !playing() || paused;
     $('menu').hidden = !playing();
     slots.forEach((p, i) => {
       const li = $('slots').children[i];
@@ -251,17 +253,18 @@ export async function start() {
   function begin(fresh) {
     stopPreview();
     if (fresh) {
-      outcome = null;
+      ceremony = outcome = null;
       series.before();
       game = null;
       if (!series.practice) api.emit('start', snapshot());
     }
-    game ??= GAMES[kind].create(table);
+    game ??= series.sudden ? showdown(table) : GAMES[kind].create(table);
+    $('tally').textContent = series.tally;
     reserved.clear();
     paused = false;
     slots.forEach(p => { if (p) p.ready = false; });
     countdown = COUNTDOWN;
-    both({ t: 'game', press: !!GAMES[kind].PRESS, how: GAMES[kind].HOW });
+    both({ t: 'game', press: series.sudden || !!GAMES[kind].PRESS, how: series.sudden ? 'Wait for green, then flick.' : GAMES[kind].HOW });
     both({ t: 'say', big: 'Get ready', sub: 'Point the top of your phone at the screen' });
     render();
   }
@@ -290,7 +293,7 @@ export async function start() {
 
   $('menu').addEventListener('click', () => {
     api.emit('quit', snapshot());
-    game = outcome = null;
+    game = ceremony = outcome = null;
     countdown = 0;
     reserved.clear();
     paused = false;
@@ -332,7 +335,10 @@ export async function start() {
       return;
     }
     outcome = { ...snapshot(), ...result };
+    if (series.sudden) outcome.kind = 'showdown';
     api.emit('result', outcome);
+    const dance = outfit(slots[result.winner]?.look).dance;
+    ceremony = podium(outcome, dance, still.matches, series.champion ? series.champion + ' · Champion' : '');
     render();
     $('start').focus();
   }
@@ -383,7 +389,7 @@ export async function start() {
     }
     shake = Math.max(0, shake - dt * 5);
     if (!game) lobbyHands(hands, slots);
-    drawStage($('court'), clock, still.matches ? 0 : shake, preview || game);
+    drawStage($('court'), clock, still.matches ? 0 : shake, preview || ceremony || game);
     requestAnimationFrame(frame);
   }
 
