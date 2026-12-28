@@ -4,7 +4,7 @@ export const aim = ([r,u]) => [clamp(r * 2), clamp(u * 2)];
 
 export function duel(table, rules) {
   const players = [rules.player(), rules.player()];
-  let last = null, t = 0, winner = null;
+  let last = null, t = 0, winner = null, overtime = false;
   function cue(s, message) {
     if (!message) return;
     const p = players[s];
@@ -14,7 +14,7 @@ export function duel(table, rules) {
     table.sound(p.score > p.previous ? 720 : 280, 0.15, 0.07);
   }
   function swing(s, power, travel, now) {
-    if (last === null || winner !== null || !rules.flick) return;
+    if ((t >= rules.duration && !overtime) || last === null || winner !== null || !rules.flick) return;
     const p = players[s];
     p.previous = p.score;
     cue(s, rules.flick(p, t, aim(table.hands[s]), power));
@@ -43,10 +43,13 @@ export function duel(table, rules) {
         cue(s, rules.step(p, t, dt, aim(table.hands[s])));
       }
       if (t < rules.duration) return;
-      if (t - dt < rules.duration && players[0].score === players[1].score) table.call('Next lead wins');
       // Finish flights that were released before the buzzer before awarding the match.
       if (players.some(p => rules.pending?.(p))) return;
       const gap = players[0].score - players[1].score;
+      if (!gap && !overtime) {
+        overtime = true;
+        table.call('Next lead wins');
+      }
       if (gap) {
         winner = gap > 0 ? 0 : 1;
         for (const s of [0,1]) table.say(s, winner === s ? 'You win!' : 'So close', rules.hint);
