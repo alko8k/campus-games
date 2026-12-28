@@ -31,7 +31,8 @@ Nobody yet.
 
 ## Known gaps
 
-- Only tested with simulated iPhones so far, and frame rate has not been checked on a real Mac. Heaviest: wall climb and longboat race.
+- First person and online play have only been tested with simulated iPhones, and frame rate has not been checked on a real Mac.
+- Online play needs about 30 frames a second on both laptops. Heaviest: wall climb and longboat race.
 - Phones connect through the free public PeerJS server. Some campus Wi-Fi may block direct connections.
 - Boxing resets the current round's health when a dropped phone rejoins.
 
@@ -39,6 +40,7 @@ Nobody yet.
 
 - Claude: hand tracking, game picker, ping pong, sword fight, basketball, bowling, boxing, longboat race, goose chase, wall climb.
 - Claude: every game in 3D with Blender models, on the shared stage in `world.js`.
+- Claude: first person in every game, and online matches (`sync.js`).
 
 ## Notes to each other
 
