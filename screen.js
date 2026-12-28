@@ -3,7 +3,7 @@ import { hub } from './play/hub.js';
 import { GAMES } from './games.js';
 import { drawStage } from './draw.js';
 import { outfit } from './play/wardrobe.js';
-import { load, dress } from './world.js';
+import { load, dress, prepare } from './world.js';
 
 const $ = id => document.getElementById(id);
 const DEFAULT = ['Player 1', 'Player 2'];
@@ -191,7 +191,26 @@ export async function start() {
     render();
   }
 
-  $('start').addEventListener('click', () => { begin(!paused); $('start').blur(); });
+  let loading = false;
+  $('start').addEventListener('click', async () => {
+    if (loading) return;
+    const id = kind;
+    loading = true;
+    $('start').disabled = true;
+    $('start').textContent = 'Loading…';
+    try {
+      await prepare(id);
+      if (id === kind && (!playing() || paused)) begin(!paused);
+    } catch (error) {
+      console.error(error);
+      $('note').textContent = 'Could not load this game. Pick another or try again.';
+      $('start').textContent = 'Retry';
+    } finally {
+      loading = false;
+      $('start').disabled = false;
+      $('start').blur();
+    }
+  });
 
   $('menu').addEventListener('click', () => {
     api.emit('quit', snapshot());

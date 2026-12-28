@@ -21,7 +21,7 @@ export function dress(s, look) {
 }
 let renderer, canvas, room, ripples, lastSun;
 
-export async function load(target, files = FILES) {
+export async function load(target, files = ['person', 'bay']) {
   canvas = target;
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
@@ -29,8 +29,19 @@ export async function load(target, files = FILES) {
   renderer.toneMapping = THREE.NeutralToneMapping;
   room = new THREE.PMREMGenerator(renderer).fromScene(new THREE.RoomEnvironment(), 0.04).texture;
   ripples = rippleMap();
-  const loader = new THREE.GLTFLoader();
-  await Promise.all(files.map(async f => { models[f] = (await loader.loadAsync(`models/${f}.glb`)).scene; }));
+  await Promise.all(files.map(prepare));
+}
+
+const pending = new Map();
+export async function prepare(id) {
+  if (models[id] || !FILES.includes(id)) return;
+  if (!pending.has(id)) {
+    const request = new THREE.GLTFLoader().loadAsync(`models/${id}.glb`)
+      .then(gltf => { models[id] = gltf.scene; })
+      .finally(() => pending.delete(id));
+    pending.set(id, request);
+  }
+  return pending.get(id);
 }
 
 // A fresh copy of a model file, or of one named part of it, sitting at the origin unless it is a whole file.
