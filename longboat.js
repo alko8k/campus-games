@@ -47,6 +47,19 @@ export function create(table) {
   const add = (o, x = 0, y = 0, z = 0) => { o.position.set(x, y, z); scene.add(o); return o; };
   const noShadow = o => (o.traverse(c => { c.castShadow = false; }), o);
 
+  const squall = new THREE.Group();
+  const rain = new THREE.MeshBasicMaterial({ color: '#c7e5ff', transparent: true, opacity: 0.66 });
+  const dropsShape = new THREE.CylinderGeometry(0.009, 0.009, 0.32, 4);
+  const drizzle = new THREE.InstancedMesh(dropsShape, rain, 145);
+  const transform = new THREE.Object3D();
+  for (let i = 0; i < drizzle.count; i++) {
+    transform.position.set((i * 13.71) % 36 - 18, (i * 3.83) % 12, (i * 7.66) % 10 - 5);
+    transform.rotation.z = -0.32;
+    transform.updateMatrix();
+    drizzle.setMatrixAt(i, transform.matrix);
+  }
+  squall.add(drizzle);
+  scene.add(squall);
   const boats = [0, 1].map(s => {
     const hull = add(new THREE.Group(), 0, 0, Z[s]);
     hull.add(paint(model('longboat', 'Canoe'), 'Trim', COLORS[s]));
@@ -119,7 +132,7 @@ export function create(table) {
     hull.position.set(at, Math.sin(now * 2.3 + s * 2) * 0.035, Z[s]);
     hull.rotation.z = Math.sin(now * 1.7 + s * 3) * 0.012 + surge * 0.1; // bow lifts on a good stroke
     if (b.clear) hull.rotation.z += 0.1 * (1 - gap / 5);
-    hull.rotation.x = Math.sin(now * 1.9 + s) * 0.02;
+    hull.rotation.x = Math.sin(now * 1.9 + s) * (0.02 + rain.opacity * 0.075);
     swept.setFromAxisAngle(AXIS, 1.85 + 1.9 * Math.min(1, Math.max(0, (p - 0.1) / 0.8))); // blade forward, down, then back
     const beat = Math.max(0, 1 - (now - (g.beats[drummed - 1] ?? -9)) / 0.18);
     drum.scale.set(1 + beat * 0.18, 1 - beat * 0.22, 1 + beat * 0.18);
@@ -152,6 +165,12 @@ export function create(table) {
 
   function world(now) {
     const ds = g.boats.map(b => b.d), travelled = (ds[0] + ds[1]) / 2, lead = Math.max(...ds);
+    const storm = Math.max(0, Math.min(1, (lead - 28) / 10, (78 - lead) / 10));
+    scene.fog.far = 330 - storm * 265;
+    squall.visible = storm > 0;
+    rain.opacity = storm * 0.66;
+    squall.position.y = -(now * 8 % 4);
+    squall.position.x = squall.position.y * 0.32;
     for (const s of [0, 1]) boat(s, now);
     buoys.forEach((b, i) => {
       b.position.set(wrap(i * 7 - travelled, 70), Math.sin(now * 3 + i * 2) * 0.04, -0.4);
