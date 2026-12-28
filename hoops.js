@@ -26,14 +26,14 @@ export function create(table) {
   function computer(now) {
     const s = [0, 1].find(isCpu);
     if (s === undefined) return;
-    cpuAt ??= now + 1.3 + Math.random() * 0.6;
+    cpuAt ??= now + (1.3 + Math.random() * 0.6) / (table.difficulty ?? 1);
     // One error per shot, so the hand holds still on it instead of jittering.
     const r = clamp(hoopAt(g, Math.max(now, cpuAt) + FLIGHT) + cpuError) * 0.5;
     table.aim(s, [r, 0.6, Math.sqrt(0.64 - r * r)]);
     if (now < cpuAt || now < g.ready[s]) return;
     shoot(g, s, aimOf(s), now);
     cpuAt = null;
-    cpuError = (Math.random() - 0.5) * 0.46;
+    cpuError = (Math.random() - 0.5) * 0.46 / (table.difficulty ?? 1);
   }
 
   const scene = newScene({ focus: [0, 1, 0], reach: 4.2 }), cam = camera(45, [0.05, 2.15, 5.1], [0, 1.5, -1.2]);
