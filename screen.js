@@ -225,7 +225,7 @@ export async function start() {
   function frame(t) {
     const dt = Math.min(0.1, (t - last) / 1000); // a hidden tab pauses the match instead of skipping ahead
     last = t;
-    if (!paused) clock += dt;
+    if (!paused && !countdown) clock += dt;
     const follow = 1 - Math.exp(-dt * 28);
     for (const s of [0, 1]) hands[s] = hands[s].map((n, i) => n + (targets[s][i] - n) * follow);
     if (playing() && !paused) {
