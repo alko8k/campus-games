@@ -57,6 +57,10 @@ export function start(code) {
 
   function onMessage(m) {
     lastHeard = Date.now();
+    if (m.t === 'pong' && Number.isFinite(m.at)) {
+      const ms = Math.round(performance.now() - m.at);
+      $('signal').textContent = (ms < 90 ? 'Good' : ms < 180 ? 'Fair' : 'Slow') + ' · ' + ms + ' ms';
+    }
     if (m.t === 'probe') send({ t: 'echo', at: m.at });
     if (m.t === 'you') {
       side = m.side;
@@ -70,6 +74,7 @@ export function start(code) {
   }
 
   function connect() {
+    $('signal').textContent = 'Measuring connection…';
     clearTimeout(retry);
     const previous = peer;
     full = false;
@@ -106,7 +111,7 @@ export function start(code) {
     connect();
     keepAwake();
     setInterval(() => {
-      send({ t: 'ping' });
+      send({ t: 'ping', at: performance.now() });
       if (!full && !document.hidden && Date.now() - lastHeard > 12000) connect();
     }, 1000);
   });
