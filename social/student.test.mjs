@@ -18,6 +18,17 @@ try {
   assert.equal((await post('one','register',{alias:'Jo'})).data.alias, 'Jo');
   assert.deepEqual((await post('one','profile')).data, {alias:'Jo'});
   assert.equal((await post('two','register',{alias:'jo'})).status, 400);
+  await post('two','register',{alias:'Kai'});
+  const result = { opponent:'Kai', winner:'Jo', kind:'pong' };
+  const sent = await post('one','report',result);
+  assert.deepEqual(sent.data.rankings, []);
+  const id = sent.data.requests[0].id;
+  const yes = { id, approve:true };
+  assert.equal((await post('one','respond',yes)).status, 400);
+  assert.equal((await post('one','report',result)).status, 400);
+  assert.deepEqual((await post('two','respond',yes)).data.rankings, [{alias:'Jo',wins:1}]);
+  assert.equal((await post('two','respond',yes)).status, 400);
   assert.equal((await post('one','forget')).status, 200);
+  assert.deepEqual((await post('two','board')).data.rankings, []);
   assert.equal((await post('one','profile')).data.alias, null);
 } finally { server.close(); }

@@ -20,3 +20,9 @@ The static site stays playable without a server. Clubhouse → Campus contacts t
 4. Sign in through the Campus tab, return, choose Check sign-in, and register a public nickname. Only a digest of the opaque subject and nickname are stored for an account. Opponents may remain guests. Disconnect only clears this tab's profile. Delete campus profile removes the account, separate from clearing local history.
 
 The included tests use an in-memory database and a simulated gateway. They do not contact an identity provider. No real campus identity provider or deployment is configured in this repository.
+
+### Weekly campus leaderboard
+
+Both students must register in Campus and play with their registered aliases. On the laptop, one player can submit the most recent non-CPU result within a day. The opponent signs in on another device and chooses See standings to approve or decline. The server keeps the two account IDs, winner, game ID, approval and submission time. The top 50 aliases and win counts are visible to other signed-in students. Standings reset Monday at 00:00 UTC. The next standings request removes old results. Deleting an account also deletes results involving that account.
+
+These are friendly, mutually reported standings. The server limits a pair to one confirmed game per UTC day and disallows self-approval. It does not simulate the match, so two collaborators can agree to an inaccurate result.

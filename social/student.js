@@ -1,3 +1,4 @@
+import { weekly } from './board.js';
 import { button, element } from './ui.js';
 
 async function request(action, body = {}) {
@@ -15,18 +16,27 @@ async function request(action, body = {}) {
 }
 
 export function students(club) {
-  let profile;
+  let profile, revision = 0;
+  function disconnect() {
+    revision++;
+    profile = null;
+    for (const reset of account.reset) reset();
+    club.render();
+  }
   const account = {
     async run(action, body, done) {
+      const id = ++revision;
       const data = await request(action, body);
+      if (revision !== id) return;
       if (data.error) return club.notify(data.error);
       club.notify('');
       done(data);
       club.render();
     },
     get alias() { return profile?.alias; },
-    sections: [],
+    sections: [], reset: [],
   };
+  weekly(club, account);
   club.pages.set('Campus', () => {
     const section = element('section');
     section.append(element('p', 'Guest play is always available. Student accounts require a school running the campus service.'));
@@ -50,10 +60,10 @@ export function students(club) {
       section.append(element('h3', 'Signed in as ' + profile.alias),
         element('p', 'Your opponent can join as a guest. Use your campus nickname on your phone.'));
       for (const draw of account.sections) section.append(draw(account));
-      section.append(button('Disconnect', () => { profile = null; club.render(); }),
+      section.append(button('Disconnect', disconnect),
         button('Delete campus profile', () => {
           if (confirm('Delete your student profile and campus results?')) {
-            account.run('forget', {}, () => { profile = null; });
+            account.run('forget', {}, disconnect);
           }
         }), element('p', 'Disconnecting leaves your school session open. Sign out through your school before leaving this computer.'));
     }

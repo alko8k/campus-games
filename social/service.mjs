@@ -1,3 +1,4 @@
+import { standings } from './standings.mjs';
 // Optional campus service. Only a trusted, student-authenticating gateway may write the socket.
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
@@ -11,6 +12,7 @@ export function createCampus(database) {
     );`);
   const find = db.prepare('SELECT id, alias FROM students WHERE subject = ?');
   const actions = {
+    ...standings(db),
     profile: ({ player }) => ({ alias: player?.alias || null }),
     register({ player, subject, body }) {
       if (player) return { alias: player.alias };
