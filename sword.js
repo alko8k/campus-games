@@ -74,10 +74,10 @@ export function create(table) {
     if (g.phase !== 'fight') { c.hit = now + 1.2; return; }
     if (now < c.hit) return;
     const ways = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4), 0]);
-    const smart = Math.random() < 0.7, open = ways.filter(v => blocks(v, hands[1 - s]) !== smart);
+    const smart = Math.random() < 0.7 * (table.difficulty ?? 1), open = ways.filter(v => blocks(v, hands[1 - s]) !== smart);
     const list = open.length ? open : ways;
     swing(s, 0.5, list[Math.floor(Math.random() * list.length)], now);
-    c.hit = now + 0.8 + Math.random() * 0.8;
+    c.hit = now + (0.8 + Math.random() * 0.8) / (table.difficulty ?? 1);
   }
 
   function newRound() {
