@@ -3,7 +3,7 @@ import { split, scoreboard, text, INK, COLORS } from './draw.js';
 import { THREE, newScene, bay, person, model, point, camera, render, toStage } from './world.js';
 
 export const TITLE = 'Goose chase';
-export const HOW = 'Tilt to dodge. Shoo a goose only when it is right on you.';
+export const HOW = 'Tilt to dodge, flick to shoo. Each heart is worth 3 points. Lose all three and you’re out.';
 
 const X = 1.25; // metres from the middle of the path to the edge of where a runner can go
 const POOL = { goose: 16, coffee: 12, puddle: 10 }; // per side, more than are ever in view
@@ -187,7 +187,7 @@ export function create(table) {
     result() {
       if (g.winner === null) return null;
       const [w, l] = [g.players[g.winner], g.players[1 - g.winner]];
-      return { winner: g.winner, text: l.hearts ? `${total(w)} to ${total(l)}, hearts count 3` : `${nameOf(1 - g.winner)} ran out of hearts` };
+      return { winner: g.winner, text: l.hearts || !w.hearts ? `${total(w)} to ${total(l)}, hearts count 3` : `${nameOf(1 - g.winner)} ran out of hearts` };
     },
     draw(x, now, view) {
       const run = distance(g.t);
@@ -195,7 +195,7 @@ export function create(table) {
       for (const s of [0, 1]) { runner(s, now); course(s, now); }
       render(scene, sides.map(s => s.cam), now);
       split(x, view, side => labels(x, side, now));
-      scoreboard(x, g.players.map(p => p.points), [nameOf(0), nameOf(1)], g.t < ROUND ? Math.ceil(ROUND - g.t) : 'Tie');
+      scoreboard(x, g.players.map(total), [nameOf(0), nameOf(1)], g.t < ROUND ? Math.ceil(ROUND - g.t) : 'Tie');
     },
   };
 }
