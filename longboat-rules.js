@@ -34,9 +34,9 @@ export function stroke(g, side, now, lag = LAG) {
   b.used = k;
   const off = Math.abs(t - g.beats[k]);
   if (off > PERFECT + 1e-9) b.sync = 0;
-  if (off > GOOD + 1e-9) { b.streak = 0; b.v *= 0.5; return 'off'; }
+  if (off > GOOD + 1e-9) { b.streak = 0; b.v *= 0.75; return 'off'; }
   const perfect = off <= PERFECT + 1e-9;
-  b.v += (perfect ? 1.6 : 1.2) * (1 + 0.05 * Math.min(b.streak++, 8));
+  b.v += (perfect ? 1.6 : 1.4) * (1 + 0.05 * Math.min(b.streak++, 8));
   // Time one good stroke in the marked approach to lift the bow over a breaker.
   if (BREAKERS[b.breaker] - b.d <= 5) b.clear = true;
   if (b.d >= SPRINT && perfect) b.v += 0.32;

@@ -16,7 +16,8 @@ export function attack(g, s, v, now) {
 // A guard works when the blade lies across the path of the swing. The players face each other, so left and right swap.
 export function blocks(v, blade, threshold = 0.82) {
   const travel = Math.hypot(v[0], v[1]), length = Math.hypot(blade[0], blade[1]);
-  if (travel < 0.2 || length < 0.35) return false;
+  if (length < 0.35) return false;
+  if (travel < 0.2) return true; // A raised blade turns a straight poke.
   return Math.abs(-v[0] * blade[1] - v[1] * blade[0]) / (travel * length) > threshold;
 }
 
@@ -37,7 +38,7 @@ export function tick(g, now, blades) {
   const { v, counter } = g.attacks[s], foe = 1 - s;
   g.attacks[s] = null;
   if (now >= g.open[foe] && blocks(v, blades[foe])) {
-    const perfect = blocks(v, blades[foe], 0.98);
+    const perfect = Math.hypot(v[0], v[1]) >= 0.2 && blocks(v, blades[foe], 0.98);
     g.stun[s] = g.open[s] = now + (perfect ? 1.18 : 1.1); // the blocker gets a free counter
     g.run[s] = 0;
     g.counterUntil[foe] = now + (perfect ? 0.95 : 0.65);

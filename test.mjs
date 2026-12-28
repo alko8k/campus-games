@@ -3,7 +3,7 @@ import assert from 'node:assert';
 import { makeHand, makeFlick } from './motion.js';
 import * as sword from './sword-rules.js';
 import * as hoops from './hoops-rules.js';
-import { newGame, swing, tick, height, restartPoint, receiver, WINDOW, LAG, BOUNCE } from './pong-rules.js';
+import { newGame, swing, tick, height, restartPoint, receiver, WINDOW, LAG, BOUNCE, SERVE } from './pong-rules.js';
 
 const rally = () => { const g = newGame(); swing(g, 0, 0.5, 10, 0); return g; };
 const ideal = g => g.ball.t0 + g.ball.T;
@@ -42,8 +42,18 @@ assert.equal(g.ball.T, 0.42, 'fastest flight');
 g = rally();
 assert.equal(tick(g, ideal(g) + WINDOW), null);
 assert.equal(tick(g, ideal(g) + WINDOW + LAG + 0.01).type, 'point');
+for (let start = 0; start < 0.26; start += 0.02) {
+  g = rally();
+  for (let t = g.ball.t0 + start; t < ideal(g) + 1; t += 0.26) swing(g, 1, 0.5, t);
+  assert.equal(g.ball.from, 0, 'shaking the phone never returns the ball');
+}
+g = rally();
+tick(g, ideal(g) + WINDOW + LAG + 0.01);
 restartPoint(g, 20);
 assert.deepEqual([g.phase, g.ball, g.score], ['serve', null, [1, 0]]);
+
+assert.equal(tick(g, 20 + SERVE), null);
+assert.deepEqual([tick(g, 20.1 + SERVE).type, g.score], ['point', [1, 1]], 'a server who stalls loses the point');
 
 assert(height(0.5) > 0.22, 'clears the net');
 assert(Math.abs(height(BOUNCE)) < 1e-9 && Math.abs(height(1) - 0.5) < 1e-9);
@@ -55,7 +65,7 @@ for (let n = 0; n < 300; n++) {
   while (g.phase !== 'over') {
     t += 0.02;
     assert(t < 5000, 'match never ended');
-    if (Math.random() < 0.08) swing(g, Math.random() < 0.5 ? 0 : 1, Math.random(), t);
+    if (n && Math.random() < 0.08) swing(g, Math.random() < 0.5 ? 0 : 1, Math.random(), t);
     tick(g, t);
   }
   const [hi, lo] = [Math.max(...g.score), Math.min(...g.score)];
@@ -89,6 +99,7 @@ assert(flick.v[0] > 0.6 && flick.p > 0.3 && more.length === 0, 'one flick to the
 const UP = [0, 1, 0], SIDE = [1, 0, 0], CHOP = [0, -1, 0], SWEEP = [1, 0, 0], AHEAD = [0, 0, 1];
 assert(sword.blocks(CHOP, SIDE) && sword.blocks(SWEEP, UP), 'blade across the swing blocks');
 assert(!sword.blocks(CHOP, UP) && !sword.blocks(SWEEP, SIDE) && !sword.blocks(CHOP, AHEAD));
+assert(sword.blocks(AHEAD, UP) && !sword.blocks(AHEAD, AHEAD), 'any raised blade turns a straight poke');
 const r = Math.SQRT1_2; // attacker sweeps up and to their right, which the defender sees as up and to the left
 assert(!sword.blocks(CHOP, [0.77, 0.64, 0]) && sword.blocks(CHOP, [0.87, 0.5, 0]), 'needs a good angle');
 assert(sword.blocks([r, r, 0], [r, r, 0]) && !sword.blocks([r, r, 0], [-r, r, 0]), 'mirrored');

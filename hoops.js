@@ -33,7 +33,7 @@ export function create(table) {
     if (now < cpuAt || now < g.ready[s]) return;
     shoot(g, s, aimOf(s), now);
     cpuAt = null;
-    cpuError = (Math.random() - 0.5) * 0.46 / (table.difficulty ?? 1);
+    cpuError = (Math.random() - 0.5) * 0.5 / (table.difficulty ?? 1);
   }
 
   const scene = newScene({ focus: [0, 1, 0], reach: 4.2 }), cam = camera(45, [0.05, 2.15, 5.1], [0, 1.5, -1.2]);

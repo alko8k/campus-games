@@ -1,4 +1,4 @@
-import { newGame, swing, tick, restartPoint, receiver, height, across, BOUNCE } from './pong-rules.js';
+import { newGame, swing, tick, restartPoint, receiver, height, across, BOUNCE, SERVE } from './pong-rules.js';
 import { scoreboard, text, INK } from './draw.js';
 import { newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
 
@@ -14,7 +14,7 @@ export function create(table) {
 
   function announceServe() {
     table.call(`${nameOf(g.server)} to serve`);
-    say(g.server, 'Your serve', 'Swing to serve');
+    say(g.server, 'Your serve', `Swing within ${SERVE} seconds`);
     say(1 - g.server, 'Get ready', 'One swing, dead on time');
   }
 
@@ -23,13 +23,13 @@ export function create(table) {
     const aim = isCpu(s) ? Math.random() - 0.5 : hands[s][0];
     const e = swing(g, s, power, now, lag, aim, travel?.[0] ?? 0);
     if (!e) return;
-    if (e.type === 'early') return say(s, 'Too early', 'You lose the point');
+    if (e.type === 'early') { table.call('Too early!'); table.sound(180, 0.3, 0.2); return say(s, 'Too early', 'You lose the point', 150); }
     bounced = false;
     cpuAt = null;
     if (power > 0.6) table.shake();
     if (e.smash) { table.call('Smash!'); table.shake(); }
     else if (e.quality === 'perfect') table.call('Perfect!');
-    say(s, Math.abs(g.ball.spin) > 0.1 ? 'Sidespin!' : 'Nice hit', e.quality === 'serve' ? '' : e.quality, 40);
+    say(s, g.ball.out ? 'Too wild' : Math.abs(g.ball.spin) > 0.1 ? 'Sidespin!' : 'Nice hit', e.quality === 'serve' ? '' : e.quality, 40);
     table.sound(620 + power * 300, 0.4);
   }
 

@@ -202,10 +202,10 @@ export function create(table) {
       table.call('Climb!');
     },
     swing(s, power, travel, now, lag) {
-      // Only the local pointer/keyboard may use the assisted click. A directionless phone tap is never a step.
+      // Phone taps must be swipes. A local pointer click uses its aim for direction.
       if (!travel && (table.touch?.(s) || lag !== 0)) return say(s, 'Swipe', 'Follow the arrow');
       if (travel && Math.hypot(...travel) < 0.1) return;
-      move(s, readDir(travel), now);
+      move(s, readDir(travel ?? [hands[s][0], hands[s][1], 0]), now);
     },
     update(now) {
       clock = now;

@@ -60,6 +60,9 @@ export function create(table) {
       if (v[0] > 0 || (v[0] === 0 && v[1] > 0)) v = v.map(q => -q);
     }
     if (!attack(g, s, v, now)) return;
+    // The computer reads few cuts, but most that are rushed or go the same way as the last one, and turns its blade across them.
+    const foe = 1 - s, old = cut[s], easy = old && (now - old.at < 0.6 || Math.abs(old.v[0] * v[0] + old.v[1] * v[1]) > 0.8);
+    if (isCpu(foe) && cpu[foe] && Math.random() < (easy ? 0.75 : 0.15)) cpu[foe].pose = unit([v[0] > 0 ? v[1] : -v[1], Math.abs(v[0]) + 0.1, 0.2]);
     cut[s] = { v: unit([v[0], v[1], 0]), at: now };
     table.sound(240 + power * 200, 0.15, 0.08);
   }
@@ -77,7 +80,7 @@ export function create(table) {
     const smart = Math.random() < 0.7 * (table.difficulty ?? 1), open = ways.filter(v => blocks(v, hands[1 - s]) !== smart);
     const list = open.length ? open : ways;
     swing(s, 0.5, list[Math.floor(Math.random() * list.length)], now);
-    c.hit = now + (0.8 + Math.random() * 0.8) / (table.difficulty ?? 1);
+    c.hit = now + (1.1 + Math.random()) / (table.difficulty ?? 1);
   }
 
   function newRound() {
@@ -206,7 +209,7 @@ export function create(table) {
         return table.sound(900, 0.35, 0.15);
       }
       if (e.type === 'block') {
-        if (isCpu(foe)) cpu[foe].hit = now + 0.5 / (table.difficulty ?? 1);
+        if (isCpu(foe) && cpu[foe]) cpu[foe].hit = now + 0.4 / (table.difficulty ?? 1);
         flash = { type: 'block', at: now, side: s };
         if (e.perfect) { table.call('Perfect parry!'); table.shake(); }
         say(foe, e.perfect ? 'Perfect parry!' : 'Blocked!', 'Now cut back', 60);

@@ -3,7 +3,7 @@ import { scoreboard, text, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
 
 export const TITLE = 'Boxing';
-export const HOW = 'Flick up to break a guard. Mix left, middle and right to combo. Tilt briefly to dodge.';
+export const HOW = 'Flick up to break a guard. Mix left, middle and right to combo. Tilt briefly to dodge. Rushed punches are weak.';
 export const PRESS = false; // Read the full swipe, including upward uppercuts.
 
 const REST = [0, 0.6, 0.8], PUNCHES = [[-1, 0, 0], null, [1, 0, 0]];
@@ -23,11 +23,12 @@ export function create(table) {
       if (g.nextAt === null && !g.punch[s] && now >= g.freeAt[s] && stamina(g, s, now) < COST) say(s, 'Rest', 'Let the blue bar refill');
       return;
     }
+    const again = thrown[s]?.dir === g.punch[s].dir;
     thrown[s] = { ...g.punch[s] };
     table.sound(260 + power * 120, 0.2, 0.06);
-    // The computer sees the punch coming and dodges some of them.
+    // The computer sees some punches coming, more so when you repeat yourself.
     const d = 1 - s;
-    if (isCpu(d) && Math.random() < 0.3 * (table.difficulty ?? 1)) dodge[d] = { way: thrown[s].dir || (Math.random() < 0.5 ? -1 : 1), until: now + LAND + 0.15 };
+    if (isCpu(d) && Math.random() < (again ? 0.45 : 0.15) * (table.difficulty ?? 1)) dodge[d] = { way: thrown[s].dir || (Math.random() < 0.5 ? -1 : 1), until: now + LAND + 0.15 };
   }
 
   function computer(now) {
@@ -36,11 +37,11 @@ export function create(table) {
       // Attacker's left is our right, so leaning "the same number" as the punch direction gets away from it.
       const way = dodge[s] && now < dodge[s].until ? dodge[s].way : 0;
       aim(s, way ? [way * 0.6, 0.6, 0.53] : REST);
-      nextPunch[s] ??= now + (0.75 + Math.random() * 0.9) / (table.difficulty ?? 1);
+      nextPunch[s] ??= now + (1.4 + Math.random() * 1.5) / (table.difficulty ?? 1);
       // Jump on a rival who has just missed.
-      if (now < g.open[1 - s]) nextPunch[s] = Math.min(nextPunch[s], now + 0.25);
+      if (now < g.open[1 - s]) nextPunch[s] = Math.min(nextPunch[s], now + 0.4);
       if (now >= nextPunch[s]) {
-        nextPunch[s] = now + (0.75 + Math.random() * 0.9) / (table.difficulty ?? 1);
+        nextPunch[s] = now + (1.4 + Math.random() * 1.5) / (table.difficulty ?? 1);
         swing(s, Math.random(), g.guard[1 - s] && Math.random() < 0.5 ? [0, 1, 0] : PUNCHES[Math.floor(Math.random() * 3)], now);
       }
     }
@@ -60,7 +61,7 @@ export function create(table) {
       if (e.type === 'hit') {
         hurt[d] = { at: now, dir: e.dir, big: e.power === 2 || e.uppercut, uppercut: e.uppercut };
         if (e.combo > 1) table.call(`${nameOf(s)} • ${e.combo} hit combo!`);
-        say(s, e.combo > 1 ? `${e.combo} hit combo` : 'Pow!', e.counter ? 'Counter!' : e.power === 2 ? 'Double!' : e.power < 1 ? 'Guarded' : '', 40);
+        say(s, e.combo > 1 ? `${e.combo} hit combo` : 'Pow!', e.counter ? 'Counter!' : e.power === 2 ? 'Double!' : e.power < 1 ? 'Guarded' : e.rushed ? 'Too rushed' : '', 40);
         say(d, 'Ouch', '', e.power === 2 ? 150 : 80);
         if (e.power === 2 || e.counter) table.shake();
         table.sound(e.power < 1 ? 200 : 130, 0.4, 0.15);

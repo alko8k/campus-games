@@ -3,6 +3,7 @@ export const WINDOW = 0.11;  // how early or late a swing still connects
 const PERFECT = 0.045, BACKSWING = 0.45; // a flick this long before the ball arrives is only winding up
 export const LAG = 0.08;     // phone swing detection plus network delay, credited back to the player
 export const BOUNCE = 0.68;  // how far along its flight the ball touches the table
+export const SERVE = 8;    // seconds to serve before the point is lost
 const WIN = 7;
 
 export const newGame = () => ({ score: [0, 0], server: 0, phase: 'serve', since: 0, rally: 0, ball: null, winner: null });
@@ -48,10 +49,15 @@ export function tick(g, now) {
     g.ball = null;
     return { type: 'serve', side: g.server };
   }
-  if (g.phase !== 'rally') return null;
-  const { from, t0, T, out } = g.ball;
-  if (now < t0 + T + (out ? 0 : WINDOW + LAG)) return null;
-  const side = out ? 1 - from : from;
+  let side, out = false;
+  if (g.phase === 'serve') {
+    if (now - g.since <= SERVE) return null;
+    side = 1 - g.server;
+  } else if (g.phase === 'rally') {
+    out = g.ball.out;
+    if (now < g.ball.t0 + g.ball.T + (out ? 0 : WINDOW + LAG)) return null;
+    side = out ? receiver(g) : g.ball.from;
+  } else return null;
   g.score[side]++;
   g.rally = 0;
   g.since = now;

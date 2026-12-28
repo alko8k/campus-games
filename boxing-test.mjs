@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { newGame, startRound, punch, tick, target, strength, LAND, RECOVER, MISSED, ROUND, HEALTH, DAMAGE, BREAK, COUNTER, LEAN_MAX, LEAN_REST, WOBBLE, GUARD_REST } from './boxing-rules.js';
+import { newGame, startRound, punch, tick, target, strength, LAND, RECOVER, MISSED, ROUND, HEALTH, DAMAGE, BREAK, COUNTER, LEAN_MAX, LEAN_REST, WOBBLE, GUARD_REST, RUSH } from './boxing-rules.js';
 
 const UP = [0, 1, 0], STAND = [0, 0.6, 0.8], L = [-0.6, 0.8, 0], R = [0.6, 0.8, 0];
 const LEFT = [-1, 0, 0], RIGHT = [1, 0, 0];
@@ -63,6 +63,27 @@ for (const [hand, wait] of [[STAND, RECOVER], [L, MISSED]]) {
   assert.equal(g.health[0], HEALTH - DAMAGE * COUNTER);
   punch(g, 1, null, 4);
   assert(!tick(g, [STAND, STAND], 4 + LAND + 0.001)[0].counter);
+}
+
+// Mashing is weak: a punch right after the last one does half damage
+for (const [wait, damage] of [[0.01, 0.5], [RUSH + 0.01, 1]]) {
+  const g = fresh(), first = 1 + LAND + 0.001, again = first + RECOVER + wait;
+  punch(g, 0, null, 1);
+  tick(g, [STAND, STAND], first);
+  punch(g, 0, null, again);
+  assert.equal(tick(g, [STAND, STAND], again + LAND + 0.001)[0].rushed, damage < 1);
+  assert.equal(g.health[1], HEALTH - DAMAGE * (1 + damage));
+}
+
+// Dead level punches in sudden death: neither side always wins
+{
+  const first = (round) => {
+    const g = fresh();
+    Object.assign(g, { round, sudden: true });
+    for (const s of [0, 1]) punch(g, s, null, 1);
+    return tick(g, [STAND, STAND], 1 + LAND + 0.001)[0].by;
+  };
+  assert.notEqual(first(1), first(2));
 }
 
 // A guard blocks less each time, and recovers after a rest
