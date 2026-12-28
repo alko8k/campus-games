@@ -23,7 +23,7 @@ export function create(table) {
     table.sound(260 + power * 120, 0.2, 0.06);
     // The computer sees the punch coming and dodges some of them.
     const d = 1 - s;
-    if (isCpu(d) && Math.random() < 0.3) dodge[d] = { way: thrown[s].dir || (Math.random() < 0.5 ? -1 : 1), until: now + LAND + 0.15 };
+    if (isCpu(d) && Math.random() < 0.3 * (table.difficulty ?? 1)) dodge[d] = { way: thrown[s].dir || (Math.random() < 0.5 ? -1 : 1), until: now + LAND + 0.15 };
   }
 
   function computer(now) {
@@ -32,11 +32,11 @@ export function create(table) {
       // Attacker's left is our right, so leaning "the same number" as the punch direction gets away from it.
       const way = dodge[s] && now < dodge[s].until ? dodge[s].way : 0;
       aim(s, way ? [way * 0.6, 0.6, 0.53] : REST);
-      nextPunch[s] ??= now + 0.75 + Math.random() * 0.9;
+      nextPunch[s] ??= now + (0.75 + Math.random() * 0.9) / (table.difficulty ?? 1);
       // Jump on a rival who has just missed.
       if (now < g.open[1 - s]) nextPunch[s] = Math.min(nextPunch[s], now + 0.25);
       if (now >= nextPunch[s]) {
-        nextPunch[s] = now + 0.75 + Math.random() * 0.9;
+        nextPunch[s] = now + (0.75 + Math.random() * 0.9) / (table.difficulty ?? 1);
         swing(s, Math.random(), PUNCHES[Math.floor(Math.random() * 3)], now);
       }
     }
