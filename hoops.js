@@ -1,16 +1,18 @@
 import { newShootout, shoot, tick, hoopAt, FLIGHT } from './hoops-rules.js';
-import { scoreboard, text, COLORS, INK } from './draw.js';
-import { THREE, newScene, bay, person, model, point, camera, render, toStage } from './world.js';
+import { split, scoreboard, text, COLORS, INK } from './draw.js';
+import { THREE, newScene, bay, person, eyes, model, point, render, toStage } from './world.js';
 
 export const TITLE = 'Basketball';
 export const HOW = 'Tilt to aim, flick to shoot at the sliding hoop.';
 
 // Metres. WIDE turns a rules position (-1 to 1) into a sideways distance at the hoop.
-const WIDE = 1.2, RIM = 2.45, HOOPZ = -1.2, FEET = 1.4, BALL = 0.18, DOTS = 10;
+const WIDE = 0.9, RIM = 2.45, HOOPZ = -1.6, BALL = 0.18, DOTS = 10;
+// Each player has a lane. You stand at FEET; your rival is drawn further forward, at SEEN, so you can watch them.
+const LANE = [-0.95, 0.95], FEET = 3.1, SEEN = -0.3, TURN = 0.12;
 const clamp = v => Math.max(-1, Math.min(1, v));
 
 export function create(table) {
-  const { isCpu, say, hands } = table;
+  const { isCpu, say, hands, views } = table;
   const aimOf = s => clamp(hands[s][0] / 0.5);
   const history = [[], []], popups = [null, null];
   let g = null, clock = 0, warned = false, cpuAt = null, cpuError = 0;
@@ -36,45 +38,63 @@ export function create(table) {
     cpuError = (Math.random() - 0.5) * 0.6;
   }
 
-  const scene = newScene({ focus: [0, 1, 0], reach: 4.2 }), cam = camera(45, [0.05, 2.15, 5.1], [0, 1.5, -1.2]);
+  const scene = newScene({ focus: [0, 1, 0], reach: 4.2 });
   bay(scene, { firs: [[-4.6, -10, 1.15], [5, -11, 1.3], [-7, -13, 1.5], [7.5, -14, 1.1]] });
-  scene.add(model('hoops', 'Court'));
   const dotShape = new THREE.SphereGeometry(1, 12, 8);
+  const group = only => { const o = new THREE.Group(); o.userData.only = only; return o; };
   const sides = [0, 1].map(s => {
-    const half = new THREE.Group(), p = person(s), stand = model('hoops', 'Stand'), net = model('hoops', 'Net');
-    const held = model('hoops', 'Ball'), thrown = model('hoops', 'Ball');
+    const p = person(s), stand = model('hoops', 'Stand'), net = model('hoops', 'Net'), court = model('hoops', 'Court');
+    const eye = views.includes(s) ? eyes(s, p, 58) : null;
+    const held = model('hoops', 'Ball'), mine = model('hoops', 'Ball'), theirs = model('hoops', 'Ball');
     const paint = new THREE.MeshBasicMaterial({ color: COLORS[s], toneMapped: false });
     const dots = Array.from({ length: DOTS }, (_, i) => {
       const d = new THREE.Mesh(dotShape, paint);
-      d.scale.setScalar(0.042 - i * 0.0022);
+      d.scale.setScalar(0.02 + i * 0.0035); // further ones are bigger, so they look alike
       return d;
     });
-    half.userData.only = s;
+    court.position.x = LANE[s];
+    court.scale.x = 1.9 / 4.5;
     p.root.rotation.y = Math.PI;
-    half.add(p.root, stand, net, held, thrown, ...dots);
-    scene.add(half);
-    return { p, stand, net, held, thrown, dots };
+    held.position.set(0, BALL + 0.05, 0);
+    p.right.add(held);
+    const ownHeld = model('hoops', 'Ball');
+    ownHeld.position.set(0, 0.15, 0);
+    if (eye) {
+      eye.hand.add(ownHeld);
+      eye.root.position.set(LANE[s], 0, FEET);
+      eye.root.rotation.y = Math.PI + (s ? TURN : -TURN); // turned a little towards the rival
+      scene.add(eye.root);
+    }
+    // Your own shot leaves from your hand; your rival sees it leave from theirs.
+    const own = group(s), other = group(1 - s);
+    own.add(mine, ...dots);
+    other.add(theirs);
+    scene.add(court, p.root, stand, net, own, other);
+    return { p, eye, stand, net, held, ownHeld, mine, theirs, dots };
   });
 
-  // Where the player stands for an aim, and where the ball leaves their hand.
-  const stance = aim => aim * 0.5 - 0.42;
-  const release = aim => [stance(aim) + 0.45, 1.85, FEET - 0.25];
+  const UP = new THREE.Vector3(0, 1, 0), from = new THREE.Vector3();
+  // Where the ball leaves the hand: in your own eyes, or (seen = true) as your rival sees you.
+  function release(s, aim, seen) {
+    if (seen) return from.set(LANE[s] * 0.5 + aim * 0.3 + 0.45, 1.85, SEEN - 0.25);
+    const { root } = sides[s].eye;
+    return from.set(-0.31 - aim * 0.08, 1.35, 1).applyAxisAngle(UP, root.rotation.y).add(root.position);
+  }
 
   // A point q of the way (0 to 1) along the arc from the hand to (tx, rim).
-  function arc(out, aim, tx, q) {
-    const [x, y, z] = release(aim);
+  function arc(out, { x, y, z }, tx, q) {
     return out.set(x + (tx - x) * q, y + (RIM + 0.06 - y) * q + Math.sin(q * Math.PI) * 0.75, z + (HOOPZ - z) * q);
   }
 
   // The ball in the air, then dropping through the net or bouncing off the rim.
-  function fly(ball, shot, hx, age) {
+  function fly(ball, start, s, shot, hx, age) {
     const p = age / FLIGHT, late = age - FLIGHT, made = shot.off < 0.2;
-    const then = hoopAt(g, shot.land) * WIDE, miss = shot.aim * WIDE - then, away = Math.sign(miss) || 1;
+    const slide = hoopAt(g, shot.land) * WIDE, then = LANE[s] + slide, miss = shot.aim * WIDE - slide, away = Math.sign(miss) || 1;
     // A miss is drawn at least on the rim, so it never looks like it went in.
     const tx = made ? then : then + away * Math.max(0.36, Math.abs(miss));
     ball.visible = age >= 0 && late < 0.6;
     ball.rotation.set(-age * 9, 0, 0);
-    if (p <= 1) return arc(ball.position, shot.aim, tx, p);
+    if (p <= 1) return arc(ball.position, start, tx, p);
     if (made) return ball.position.set(hx, late < 0.22 ? RIM + 0.06 - late * 2.6 : Math.max(BALL, RIM - 0.51 - (late - 0.22) * 5), HOOPZ);
     // Wide of the rim there is nothing to hit, so it just drops past.
     if (Math.abs(miss) > 0.6) return ball.position.set(tx, RIM + 0.06 - late * 3 - late * late * 5, HOOPZ - late * 1.5);
@@ -82,9 +102,9 @@ export function create(table) {
   }
 
   function pose(s, now) {
-    const { p, stand, net, held, thrown, dots } = sides[s], shot = g.shots[s];
+    const { p, eye, stand, net, held, ownHeld, mine, theirs, dots } = sides[s], shot = g.shots[s];
     const age = shot ? now - shot.at : 9, late = age - FLIGHT, made = shot && shot.off < 0.2;
-    const aim = aimOf(s), hx = hoopAt(g, now) * WIDE, px = stance(aim);
+    const aim = aimOf(s), hx = LANE[s] + hoopAt(g, now) * WIDE;
     stand.position.set(hx, 0, HOOPZ);
 
     // The net stretches as the ball drops through, then swings; a miss just rattles the rim.
@@ -99,7 +119,7 @@ export function create(table) {
     const sad = shot && !made && late > 0 && late < 1 ? Math.sin(late * Math.PI) : 0;
     p.stand(now);
     p.face(sad ? 'ouch' : 'smile');
-    p.root.position.set(px, up * 0.22 + cheer * 0.16, FEET);
+    p.root.position.set(LANE[s] * 0.5 + aim * 0.3, up * 0.22 + cheer * 0.16, SEEN);
     p.body.rotation.y = -aim * 0.2;
     p.head.rotation.y = -aim * 0.25 + Math.sin(late * 14) * sad * 0.35;
     p.head.rotation.x = sad * 0.3 - up * 0.15;
@@ -109,31 +129,38 @@ export function create(table) {
     const through = age < 0.7 ? Math.sin(Math.min(1, age / 0.3) * Math.PI / 2) * Math.min(1, (0.7 - age) / 0.25) : 0;
     p.right.position.set(-0.46 + through * 0.08, 1.12 + through * 0.72 + cheer * 0.45 - sad * 0.3, 0.18 + through * 0.22);
     p.left.position.set(0.4, 0.82 + through * 0.6 + cheer * 0.85 - sad * 0.15, 0.1 + through * 0.3);
-    const [r, u, f] = hands[s];
-    point(p.right, [r, u + 0.3 - through * 0.5, f + through * 0.7]);
+    const [r, u, f] = hands[s], dir = [r, u + 0.3 - through * 0.5, f + through * 0.7];
+    point(p.right, dir);
 
     // A new ball pops into the hand when they can shoot again.
     const fresh = age - FLIGHT - 0.25;
     held.visible = fresh >= 0;
-    held.position.set(0, BALL + 0.05, 0).applyQuaternion(p.right.quaternion).add(p.right.position);
-    p.root.updateMatrixWorld();
-    p.root.localToWorld(held.position);
     held.scale.setScalar(Math.min(1, 0.4 + fresh * 5));
-    held.rotation.set(0.5, aim * 1.5, 0.3);
 
-    thrown.visible = false;
-    if (shot) fly(thrown, shot, hx, age);
-    dots.forEach((d, i) => { d.visible = fresh >= 0; arc(d.position, aim, aim * WIDE, 0.03 + (i + (now * 1.5) % 1) * 0.08); });
+    mine.visible = theirs.visible = false;
+    if (shot) fly(theirs, release(s, shot.aim, true), s, shot, hx, age);
+    dots.forEach(d => { d.visible = !!eye && fresh >= 0; });
+    if (!eye) return;
+    eye.hold([-0.31 - aim * 0.08, 1.19 + through * 0.12 + cheer * 0.12 - sad * 0.1, 0.78 + through * 0.12], dir);
+    ownHeld.visible = fresh >= 0;
+    ownHeld.scale.setScalar(Math.min(1, 0.4 + fresh * 5) * 0.5); // smaller than life up close, to leave the view clear
+    eye.cam.position.y = 1.5 + up * 0.1 + cheer * 0.08;
+    eye.cam.rotation.x = 0.17 - sad * 0.06 + up * 0.03;
+    if (shot) fly(mine, release(s, shot.aim), s, shot, hx, age);
+    mine.scale.setScalar(Math.min(1, 0.5 + Math.max(0, age / FLIGHT) * 0.5)); // grows from the size held in the hand
+    dots.forEach((d, i) => arc(d.position, release(s, aim), LANE[s] + aim * WIDE, 0.03 + (i + (now * 1.5) % 1) * 0.095));
   }
 
-  // Points pop up beside the hoop.
-  function pop(x, s, now) {
+  // Points pop up above the hoop, kept inside `half`, the view through `cam`.
+  function pop(x, s, now, cam, half) {
     const won = popups[s], old = won ? now - won.at : 9;
     if (old >= 1.1) return;
-    const hx = hoopAt(g, now) * WIDE, str = won.points === 3 ? 'Swish! +3' : '+2';
-    const [px, py] = toStage([hx - (Math.sign(hx) || 1) * 0.75, RIM - 0.35 + old * 0.4, HOOPZ], cam, s);
+    const str = won.points === 3 ? 'Swish! +3' : '+2';
+    const [px, py] = toStage([LANE[s] + hoopAt(g, now) * WIDE, RIM + 0.95 + old * 0.3, HOOPZ], cam);
     x.font = "800 72px ui-rounded, system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.lineWidth = 14; x.strokeStyle = INK; x.lineJoin = "round";
-    x.strokeText(str, px, py); text(x, str, px, py, 72, COLORS[s]);
+    const mid = views.length > 1 ? 400 + cam.userData.half * 800 : 800, room = x.measureText(str).width / 2 + 20;
+    const cx = Math.max(half.L + room, Math.min(half.R - room, px - mid));
+    x.strokeText(str, cx, py); text(x, str, cx, py, 72, COLORS[s]);
   }
 
   return {
@@ -170,9 +197,8 @@ export function create(table) {
       const shown = g;
       g ??= newShootout(now);
       pose(0, now); pose(1, now);
-      render(scene, [cam, cam], now);
-      x.fillStyle = INK; x.fillRect(796, view.T, 8, view.B - view.T);
-      for (const s of [0, 1]) pop(x, s, now);
+      render(scene, views.map(s => sides[s].eye.cam), now);
+      split(x, view, (v, half) => { for (const s of [0, 1]) pop(x, s, now, sides[v].eye.cam, half); }, views);
       scoreboard(x, g.score, [table.nameOf(0), table.nameOf(1)], Math.max(0, Math.ceil(g.end - clock)));
       g = shown;
     },

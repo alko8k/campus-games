@@ -1,6 +1,6 @@
 import { newFight, attack, blocks, tick, EDGE } from './sword-rules.js';
 import { split, scoreboard, COLORS, INK } from './draw.js';
-import { THREE, newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
+import { THREE, newScene, bay, person, eyes, model, paint, point, render, toStage } from './world.js';
 
 export const TITLE = 'Sword fight';
 export const HOW = 'Flick across to cut, hold your sword across a cut to block. Four hits and they fall in.';
@@ -10,36 +10,26 @@ const BLADE = ['#ffd978', '#ff9c8b'];
 const POSES = [[0, 1, 0.2], [0.9, 0.4, 0.2], [-0.9, 0.4, 0.2], [0.7, 0.7, 0.2], [-0.7, 0.7, 0.2]];
 const APART = 0.95, STEP = 0.5, SEA = -1.2, SPLASH = 0.7; // metres from the middle, metres per hit, water height, seconds until they land
 const unit = v => { const k = Math.hypot(...v) || 1; return v.map(q => q / k); };
-const mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
 
 export function create(table) {
-  const { hands, isCpu, nameOf, say } = table;
+  const { hands, isCpu, nameOf, say, views } = table;
   let g = newFight(0);
-  const cut = [null, null], trail = [[[], []], [[], []]]; // trail[camera][sword]
-  let flash = null, cpu = [null, null], lastNow = 0, shown = 0; // shown: where the middle of the fight is along the pier
+  const cut = [null, null], trail = [[[], []], [[], []]]; // trail[view][sword]
+  let flash = null, cpu = [null, null], clock = 0, drawnAt = 0, shown = 0; // shown: where the middle of the fight is along the pier
 
   const scene = newScene({ sun: [7, 9, 2], focus: [0, 0.8, 0], reach: 4.5 });
-  const firs = [[-8.5, -11, 1.25], [-11.5, -13, 1.6], [-6.3, -15, 1.1], [8.2, -11.5, 1.35], [11.4, -13, 1.15], [6.2, -16, 1]];
-  bay(scene, { deck: false, sea: SEA, firs: [...firs, ...firs.map(([x, z, k]) => [-x, -z, k])] });
-  // The second player looks the other way, so they need their own mountains and clouds.
-  const behind = new THREE.Group();
-  for (const part of ['FarPeaks', 'NearPeaks']) { const m = model('bay', part); m.position.y = SEA - 0.5; behind.add(m); }
-  for (const [cx, cy, cz, k] of [[-38, 27, -130, 4.2], [10, 34, -140, 5], [52, 25, -125, 3.6]]) { const c = model('bay', 'Cloud'); c.position.set(cx, cy, cz); c.scale.setScalar(k); behind.add(c); }
-  behind.rotation.y = Math.PI;
-  behind.traverse(o => { o.castShadow = o.receiveShadow = false; });
+  bay(scene, { deck: false, sea: SEA, around: true });
   const fill = new THREE.DirectionalLight('#fff1d6', 1.1);
   fill.position.set(-4, 4, -8);
 
   const people = [0, 1].map(person);
-  const swords = people.map((p, s) => {
-    const o = paint(paint(model('sword', 'Sword'), 'Blade', BLADE[s]), 'Guard', COLORS[s]);
-    p.right.add(o);
-    p.root.rotation.order = 'YXZ'; // so x leans them back, whichever way they face
-    return o;
-  });
+  const own = views.map(s => eyes(s, people[s]));
+  const sword = s => paint(paint(model('sword', 'Sword'), 'Blade', BLADE[s]), 'Guard', COLORS[s]);
+  const swords = people.map((p, s) => { const o = sword(s); p.right.add(o); return o; });
+  const ownSwords = own.map((e, i) => { const o = sword(views[i]); o.scale.setScalar(0.75); e.hand.add(o); return o; }); // smaller, to leave the rival in plain sight
+  for (const o of [...people, ...own]) o.root.rotation.order = 'YXZ'; // so x leans them back, whichever way they face
   const drops = Array.from({ length: 26 }, () => model('sword', 'Drop')), ring = model('sword', 'Ring');
-  scene.add(behind, fill, model('sword', 'Pier'), ...people.map(p => p.root), ...drops, ring);
-  const cams = [0, 1].map(() => camera(49, [0, 2, 3], [0, 1, 0]));
+  scene.add(fill, model('sword', 'Pier'), ...people.map(p => p.root), ...own.map(e => e.root), ...drops, ring);
   const tip = new THREE.Vector3(), mid = new THREE.Vector3();
 
   // The sword swings through while a cut is in flight.
@@ -89,17 +79,21 @@ export function create(table) {
   const dirOf = s => (s ? -1 : 1); // which end of the pier is theirs, along z
   const splashZ = s => shown + dirOf(s) * (APART + 1.5);
 
+  // How far through a cut they are: k rises and falls, sweep goes from one side to the other.
+  function arcOf(s, now) {
+    const c = cut[s], q = c ? (now - c.at) / 0.3 : 1, k = q < 1 ? Math.sin(q * Math.PI) : 0;
+    return { k, sx: k && c.v[0] * Math.sin((q - 0.5) * Math.PI) * k, sy: k && c.v[1] * Math.sin((q - 0.5) * Math.PI) * k };
+  }
+
   function pose(s, now) {
-    const p = people[s], dir = dirOf(s), t = g.fell === s ? fallTime(now) : -1;
-    const c = cut[s], q = c ? (now - c.at) / 0.3 : 1;
-    const k = q < 1 ? Math.sin(q * Math.PI) : 0, sweep = q < 1 ? Math.sin((q - 0.5) * Math.PI) * k : 0;
+    const p = people[s], dir = dirOf(s), t = g.fell === s ? fallTime(now) : -1, { k, sx, sy } = arcOf(s, now);
     const hurt = flash?.type === 'hit' && flash.side !== s ? (now - flash.at) / 0.45 : 9;
     p.stand(now);
     p.face(hurt < 1.3 || t >= 0 ? 'ouch' : 'smile');
     p.root.position.set(0, 0, shown + dir * APART);
     p.root.rotation.set(hurt < 1 ? -Math.sin(hurt * Math.PI) * 0.3 : 0, s ? 0 : Math.PI, 0);
     p.body.rotation.y = p.head.rotation.y = -k * 0.4;
-    p.right.position.set(-0.33 - (c?.v[0] ?? 0) * sweep * 0.3, 0.94 + (c?.v[1] ?? 0) * sweep * 0.25, 0.28 + k * 0.3);
+    p.right.position.set(-0.33 - sx * 0.3, 0.94 + sy * 0.25, 0.28 + k * 0.3);
     p.left.position.set(0.34, 0.84, 0.16 - k * 0.1);
     point(p.right, swung(s, hands[s], now));
     if (t < 0) return;
@@ -112,7 +106,7 @@ export function create(table) {
       // ...and bob back up, soggy.
       const up = Math.min(1, (t - 1.5) * 3);
       p.root.position.set(0, SEA - 2.2 + up * 1.15 + Math.sin(now * 4) * 0.05, splashZ(s));
-      p.root.rotation.set(0, Math.atan2(dir * 2.7, dir * 1.9), 0); // face their own camera
+      p.root.rotation.x = 0;
       p.head.rotation.x = -0.45;
     }
   }
@@ -131,23 +125,24 @@ export function create(table) {
     ring.scale.set(0.4 + t * 1.6, Math.max(0.1, 1.6 - t), 0.4 + t * 1.6);
   }
 
-  // Each camera sits behind its player's right shoulder. On a fall it swings round to watch the splash.
-  function aimCamera(s, now) {
-    const dir = dirOf(s), t = fallTime(now);
-    let from = [dir * 1.08, 2.32, shown + dir * (APART + 1.9)], to = [dir * 0.1, 1.12, shown - dir * APART];
-    if (t >= 0) {
-      const k = Math.min(1, t / 0.8), e = k * k * (3 - 2 * k), z = splashZ(g.fell);
-      if (g.fell === s) { from = mix(from, [dir * 2.7, 2.1, z + dir * 1.9], e); to = mix(to, [0, -0.6, z], e); }
-      else to = mix(to, [0, -0.2, z], e);
-    }
-    cams[s].position.set(...from);
-    cams[s].lookAt(...to);
+  // Their own view goes wherever their body does: rocked by hits, off the end, under the water and up again.
+  function look(e, s, now) {
+    const { root } = people[s], t = fallTime(now), { k, sx, sy } = arcOf(s, now), sunk = g.fell === s && t >= 0;
+    const jolt = flash && now - flash.at < 0.3 ? Math.sin((now - flash.at) / 0.3 * Math.PI) : 0, tip = Math.min(1, Math.max(0, t) / 0.8);
+    e.root.position.copy(root.position);
+    e.root.rotation.copy(root.rotation);
+    e.hold([(views.length > 1 ? -0.24 : -0.32) - sx * 0.4, 1.04 + sy * 0.25, 0.72 + k * 0.15], swung(s, hands[s], now));
+    e.cam.position.set(0, 1.52, 0.02 + k * 0.06 - jolt * 0.05);
+    // A hit already rocks the whole body back, so the eyes make up for most of it.
+    e.cam.rotation.x = -0.1 + (sunk ? tip * 0.55 : root.rotation.x * 0.7 - tip * 0.4) + (flash?.type === 'hit' ? 0 : jolt * 0.05);
+    e.cam.rotation.z = flash?.type === 'hit' && flash.side !== s ? jolt * flash.v[0] * 0.09 : -sx * 0.03;
   }
 
   // White swoosh behind a blade that is moving fast.
-  function trailOf(x, view, s, now) {
-    const t = trail[view][s], cam = cams[view], half = view;
-    const a = toStage(swords[s].localToWorld(mid.set(0, 0.45, 0)), cam, half), b = toStage(swords[s].localToWorld(tip.set(0, 0.97, 0)), cam, half);
+  function trailOf(x, i, s, now) {
+    const t = trail[i][s], { cam } = own[i], blade = views[i] === s ? ownSwords[i] : swords[s];
+    const a = toStage(blade.localToWorld(mid.set(0, 0.45, 0)), cam), b = toStage(blade.localToWorld(tip.set(0, 0.97, 0)), cam);
+    if (a[2] < 0 || b[2] < 0) return void (t.length = 0); // behind the eyes
     t.push({ a, b, now });
     while (now - t[0].now > 0.12) t.shift();
     for (let i = 1; i < t.length; i++) {
@@ -159,17 +154,17 @@ export function create(table) {
   }
 
   // Hit streaks and block sparks, in stage units.
-  function effects(x, side, now) {
+  function effects(x, side, cam, middle, now) {
     if (!flash || now - flash.at >= 0.35) return;
-    const p = (now - flash.at) / 0.35, mine = flash.side === side, half = side ? 1200 : 400;
+    const p = (now - flash.at) / 0.35, mine = flash.side === side;
     if (flash.type === 'hit') {
       const [vx, vy] = flash.v, way = mine ? 1 : -1; // mirrored for the victim
-      const [cx, cy] = mine ? toStage([0, 1.15, shown - dirOf(side) * APART], cams[side], side) : [half, 450];
+      const [cx, cy] = mine ? toStage([0, 1.15, shown - dirOf(side) * APART], cam) : [middle, 450];
       const r = mine ? 190 : 420, dx = way * vx * r, dy = -vy * r, w = 26 * (1 - p), nx = -vy * w, ny = -way * vx * w;
       x.beginPath(); x.moveTo(cx - dx, cy - dy); x.lineTo(cx + nx, cy + ny); x.lineTo(cx + dx, cy + dy); x.lineTo(cx - nx, cy - ny); x.closePath();
       x.fillStyle = mine ? '#fff' : '#ff3b30'; x.fill(); x.strokeStyle = INK; x.lineWidth = 4; x.stroke();
     } else {
-      const [cx, cy] = toStage([0, 1.4, shown], cams[side], side);
+      const [cx, cy] = toStage([0, 1.4, shown], cam);
       x.strokeStyle = '#fff3a0'; x.lineWidth = 12 * (1 - p); x.lineCap = 'round';
       for (let i = 0; i < 12; i++) {
         const a = i * Math.PI / 6 + 0.2, r = 25 + p * (i % 2 ? 170 : 100);
@@ -188,6 +183,7 @@ export function create(table) {
     },
     swing,
     update(now) {
+      clock = now;
       for (const s of [0, 1]) if (isCpu(s)) computer(s, now);
       const e = tick(g, now, hands);
       if (!e) return;
@@ -217,19 +213,22 @@ export function create(table) {
       table.sound(200, 0.4, 0.15);
       if (e.type === 'fell') { table.call(`${nameOf(foe)} fell in!`); table.sound(120, 0.4, 0.5); }
     },
-    result: () => (g.winner === null || g.phase !== 'over' || lastNow - g.since < 2.6 ? null : { winner: g.winner, text: `${g.rounds[g.winner]} to ${g.rounds[1 - g.winner]}` }),
+    result: () => (g.winner === null || g.phase !== 'over' || clock - g.since < 2.6 ? null : { winner: g.winner, text: `${g.rounds[g.winner]} to ${g.rounds[1 - g.winner]}` }),
     draw(x, now, view) {
-      const dt = Math.min(0.1, Math.max(0, now - lastNow));
-      lastNow = now;
+      const dt = Math.min(0.1, Math.max(0, now - drawnAt));
+      drawnAt = now;
       shown = g.phase === 'ready' ? 0 : shown + (-g.push * STEP - shown) * Math.min(1, dt * 9);
-      for (const s of [0, 1]) { pose(s, now); aimCamera(s, now); }
+      for (const s of [0, 1]) pose(s, now);
+      own.forEach((e, i) => look(e, views[i], now));
       splash(now);
-      render(scene, cams, now);
-      split(x, view, side => {
-        x.translate(side ? -1200 : -400, 0); // back to stage units, still clipped to this half
-        for (const s of [0, 1]) trailOf(x, side, s, now);
-        effects(x, side, now);
-      });
+      render(scene, own.map(e => e.cam), now);
+      split(x, view, (side, part) => {
+        const i = views.indexOf(side), { cam } = own[i], middle = views.length > 1 ? 400 + i * 800 : 800;
+        if (cam.getWorldPosition(mid).y < SEA) { x.fillStyle = 'rgb(30 110 150 / .7)'; x.fillRect(part.L, part.T, part.R - part.L, part.B - part.T); }
+        x.translate(-middle, 0); // back to stage units, still clipped to this half
+        for (const s of [0, 1]) trailOf(x, i, s, now);
+        effects(x, side, cam, middle, now);
+      }, views);
       scoreboard(x, g.rounds, [nameOf(0), nameOf(1)]);
       const w = 440 / (EDGE * 2), edge = 800 + g.push * w;
       x.fillStyle = INK; x.beginPath(); x.roundRect(572, 128, 456, 34, 17); x.fill();

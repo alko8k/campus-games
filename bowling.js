@@ -1,6 +1,6 @@
 import { newGame, roll, score, knock, PINS, FRAMES } from './bowling-rules.js';
-import { scoreboard, text, COLORS } from './draw.js';
-import { THREE, newScene, bay, person, model, paint, point, camera, render } from './world.js';
+import { split, scoreboard, text, COLORS, INK } from './draw.js';
+import { THREE, newScene, bay, person, eyes, model, paint, point, render } from './world.js';
 
 export const TITLE = 'Bowling';
 export const HOW = 'Tilt to aim, flick to bowl. Three frames each.';
@@ -14,7 +14,7 @@ const mix = (a, b, k) => a + (b - a) * k;
 const RELEASE = 0.34; // seconds of back swing and forward swing before the ball is on the lane
 
 export function create(table) {
-  const { isCpu, nameOf, say, hands } = table, g = newGame();
+  const { isCpu, nameOf, say, hands, views } = table, g = newGame();
   // phase: aim, roll, settle, over
   let cheer = false, push = 0, last = 0, fling = [], phase = 'aim', since = 0, ball = null, shown = [...g.standing], down = [], plan = 0, side = 0;
 
@@ -54,7 +54,7 @@ export function create(table) {
     if (e.count > 6) table.shake();
   }
 
-  const scene = newScene({ focus: [0, 0, -2], reach: 4.6 }), cam = camera(29, [1.4, 2.4, 5.3], [0, 0.8, -2.4]);
+  const scene = newScene({ focus: [0, 0, -2], reach: 4.6 });
   bay(scene, { deck: false, sea: -0.6, firs: [[-5.4, -9, 0.8], [-8, -11, 1.1], [-3.6, -13, 0.7], [5, -9.5, 0.85], [8, -11, 0.75], [3.4, -14, 0.65]] });
   const place = (part, px, py, pz) => { const o = model('bowling', part); o.position.set(px, py, pz); scene.add(o); return o; };
   place('Lane', 0, 0, 0);
@@ -63,25 +63,29 @@ export function create(table) {
   const people = [0, 1].map(person);
   scene.add(...people.map((p) => p.root));
   const balls = COLORS.map((c) => { const o = paint(model('bowling', 'Ball'), 'BallColor', c); scene.add(o); return o; });
+  // The ball in the bowler's hand: `carried` is what the rival sees, `inHand` is in the bowler's own view.
+  const ballOf = (s, parent) => { const o = paint(model('bowling', 'Ball'), 'BallColor', COLORS[s]); parent.add(o); return o; };
+  const carried = people.map((p, s) => ballOf(s, p.root));
+  const own = views.map((s) => {
+    const e = eyes(s, people[s]), inHand = ballOf(s, e.hand);
+    inHand.position.set(0, 0.12, 0);
+    inHand.scale.setScalar(0.6); // smaller than life up close, to leave the lane clear
+    e.root.rotation.y = Math.PI;
+    scene.add(e.root);
+    return { ...e, s, inHand };
+  });
   // Each pin turns about its middle, so it can tumble.
   const pins = PINS.map(() => {
     const g3 = new THREE.Group(), m = model('bowling', 'Pin');
     m.position.y = -PH / 2; g3.add(m); scene.add(g3); return g3;
   });
   const dotShape = new THREE.SphereGeometry(1, 16, 10), dotPaint = new THREE.MeshBasicMaterial({ toneMapped: false });
-  const haloPaint = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.3, depthWrite: false, toneMapped: false });
+  const haloPaint = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
   const dots = Array.from({ length: 11 }, () => {
     const d = new THREE.Mesh(dotShape, dotPaint), halo = new THREE.Mesh(dotShape, haloPaint);
-    halo.scale.setScalar(1.9); d.add(halo); scene.add(d); return d;
+    halo.scale.setScalar(1.35); d.add(halo); scene.add(d); return d;
   });
   const axis = new THREE.Vector3(), turnQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
-
-  // Right arm as a pendulum from the shoulder: 0 hangs down, positive is forward. Returns the ball's spot in the world.
-  function arm(p, a) {
-    p.right.position.set(-0.36, 1.0 - Math.cos(a) * 0.42, Math.sin(a) * 0.5);
-    p.right.rotation.x = -a;
-    return [p.root.position.x - p.right.position.x, LY + p.right.position.y - 0.13 * Math.cos(a), p.root.position.z - p.right.position.z - 0.13 * Math.sin(a)];
-  }
 
   // Where the ball is once rolling: q is 0 at release and 1 at the front pin, which it reaches at t0 + T as the rules expect.
   function rolling(q) {
@@ -106,17 +110,19 @@ export function create(table) {
     p.head.position.z += lean * 0.55; p.head.position.y -= lean * 0.15;
     p.left.position.set(0.48, 0.8 + (ball ? 0.12 : 0), 0.14);
     p.left.rotation.z = -0.3;
-    const at = arm(p, a);
+    // The right arm is a pendulum from the shoulder: 0 hangs down, positive is forward.
+    p.right.position.set(-0.36, 1.0 - Math.cos(a) * 0.42, Math.sin(a) * 0.5);
+    carried[side].position.set(-0.36, p.right.position.y - 0.13 * Math.cos(a), p.right.position.z + 0.13 * Math.sin(a));
     point(p.right, hands[side]); // the hand follows the phone, and the arm carries it through the swing
     p.right.rotation.x -= a;
     p.face(phase === 'settle' && !down.length ? 'ouch' : 'smile');
-    return at;
+    return a;
   }
 
   function waiting(now) {
     const s = 1 - side, p = people[s], up = cheer && phase !== 'aim' ? ease(unit((now - since) / 0.25)) : 0;
     p.stand(now);
-    p.root.position.set(1.8, up * Math.abs(Math.sin((now - since) * 9)) * 0.16, -3.3);
+    p.root.position.set(1.6, up * Math.abs(Math.sin((now - since) * 9)) * 0.16, -4.3);
     p.root.rotation.y = -0.45 - (1 - up) * 0.3;
     for (const [h, k] of [[p.left, 1], [p.right, -1]]) {
       h.position.x += k * 0.14 * up; h.position.y += 0.82 * up;
@@ -124,6 +130,26 @@ export function create(table) {
     }
     if (!up) point(p.right, hands[s]);
     p.face('smile');
+    return up;
+  }
+
+  // Your own eyes: behind the ball on your turn, gliding after it; beside the lane while your rival bowls.
+  function look(e, a, k, up, now, free) {
+    const bowling = e.s === side, x = (ball ? ball.x0 : aimX()) * HW;
+    e.inHand.visible = bowling && !free;
+    if (bowling) {
+      e.root.position.set(x, LY, 0.45);
+      e.cam.position.set(mix(0, x - 0.75, k), mix(1.54, 1.67, k), mix(0.05, 1.05, k));
+      e.cam.lookAt(mix(x * 0.8, 0.2, k), mix(0.5, 0.55, k), -4.2);
+      const low = Math.min(a, 0.9); // the follow-through stays low, so your arm never hides the ball
+      e.hold([-0.27, 1.3 - Math.cos(low) * 0.38, 0.5 + Math.sin(low) * 0.45], hands[e.s]);
+    } else {
+      e.root.position.set(1.65, LY, 3.7);
+      e.cam.position.set(-0.1, 1.57 + up * Math.abs(Math.sin((now - since) * 9)) * 0.08, 0);
+      e.cam.lookAt(mix(x * 0.35 - 0.9, 0.1, k), mix(0.55, 0.4, k), mix(-2.2, -4.4, k));
+      e.hold([-0.33, 1.2 + up * 0.35, 0.65], hands[e.s]);
+    }
+    e.cam.userData.fov = bowling ? 54 : mix(50, 36, k);
   }
 
   function setPins(now) {
@@ -171,44 +197,42 @@ export function create(table) {
       const w = g.winner, tied = g.tie[0].length;
       return { winner: w, text: tied ? `Tie break, ${g.tie[w].at(-1)} to ${g.tie[1 - w].at(-1)}` : `${score(g, w)} to ${score(g, 1 - w)}` };
     },
-    draw(x, now) {
+    draw(x, now, view) {
       const dt = Math.min(0.1, Math.max(0, now - last));
       last = now;
       const t = ball ? now - ball.t0 : 0, q = ball ? Math.max(0, (t - RELEASE) / (ball.T - RELEASE)) : 0;
-      const held = bowler(now);
-      waiting(now);
+      const a = bowler(now), up = waiting(now);
       setPins(now);
 
-      balls.forEach((o, s) => { o.visible = s === side; });
-      const b = balls[side], free = ball && t >= RELEASE, at = free ? rolling(q) : held;
+      const free = !!ball && t >= RELEASE, b = balls[side];
+      balls.forEach((o, s) => { o.visible = s === side && free && q < 1.3; });
+      carried.forEach((o, s) => { o.visible = s === side && !free; });
       if (free) {
         // Drop from the hand onto the lane just after release.
-        const drop = 1 - ease(unit((t - RELEASE) / 0.15));
+        const at = rolling(q), drop = 1 - ease(unit((t - RELEASE) / 0.15));
         at[1] += drop * 0.12;
         at[0] = mix(at[0], ball.x0 * HW, drop);
+        b.position.set(...at);
+        b.rotation.set((at[2] + 0.25) / R, 0, -ball.curve * q * 5, 'ZXY');
       }
-      b.position.set(...at);
-      b.visible &&= q < 1.3;
-      b.rotation.set(free ? (at[2] + 0.25) / R : 0.3, 0, free ? -ball.curve * q * 5 : 0, 'ZXY');
 
-      dotPaint.color.set(COLORS[side]); haloPaint.color.set(COLORS[side]);
+      dotPaint.color.set(COLORS[side]);
       dots.forEach((d, i) => {
         d.visible = phase === 'aim';
         d.position.set(aimX() * HW, LY + 0.035, -0.45 - i * 0.33);
-        d.scale.setScalar(0.027 + 0.008 * Math.sin(now * 7 - i * 0.8));
+        d.scale.setScalar(0.034 + 0.008 * Math.sin(now * 7 - i * 0.8));
       });
 
-      // The camera eases down the lane behind the ball, and back for the next turn.
+      // Each camera eases down the lane after the ball, and back for the next turn.
       push += ((ball ? unit(q) : 0) - push) * (1 - Math.exp(-dt * (ball ? 5 : 3.5)));
-      const k = ease(unit(push)), side2 = phase === 'aim' ? aimX() : ball ? ball.x0 : 0;
-      // It moves out to the side early, so it passes the bowler instead of going through their head.
-      const out = ease(unit(k * 2.5));
-      cam.position.set(mix(mix(1.4 + side2 * 0.45, 1.5, out), 0.75, unit(k * 4 - 3)), mix(2.4, 1.75, k), mix(5.3, -0.6, k));
-      cam.lookAt(mix(side2 * 0.2, 0.2, k), mix(0.8, 0.55, k), mix(-2.4, -4.2, k));
-      render(scene, [cam], now);
+      const k = ease(unit(push));
+      own.forEach((e) => look(e, a, k, up, now, free));
+      render(scene, own.map((e) => e.cam), now);
+      split(x, view, () => {}, views);
 
       scoreboard(x, [score(g, 0), score(g, 1)], [nameOf(0), nameOf(1)], g.frame >= FRAMES && (g.winner === null || g.tie[0].length) ? 'Tie' : `${Math.min(g.frame + 1, FRAMES)}/${FRAMES}`);
-      text(x, `${nameOf(side)}'s turn`, 300, 160, 34, COLORS[side]);
+      x.fillStyle = INK; x.beginPath(); x.roundRect(660, 128, 280, 50, 16); x.fill();
+      text(x, `${nameOf(side)}'s turn`, 800, 154, 30, COLORS[side], 'center', 250);
     },
   };
 }
