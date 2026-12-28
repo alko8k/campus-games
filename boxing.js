@@ -56,7 +56,8 @@ export function create(table) {
       const s = e.by, d = 1 - s, w = e.winner;
       if (e.type === 'hit') {
         hurt[d] = { at: now, dir: e.dir, big: e.power === 2 };
-        say(s, 'Pow!', e.counter ? 'Counter!' : e.power === 2 ? 'Double!' : e.power < 1 ? 'Guarded' : '', 40);
+        if (e.combo > 1) table.call(`${nameOf(s)} • ${e.combo} hit combo!`);
+        say(s, e.combo > 1 ? `${e.combo} hit combo` : 'Pow!', e.counter ? 'Counter!' : e.power === 2 ? 'Double!' : e.power < 1 ? 'Guarded' : '', 40);
         say(d, 'Ouch', '', e.power === 2 ? 150 : 80);
         if (e.power === 2 || e.counter) table.shake();
         table.sound(e.power < 1 ? 200 : 130, 0.4, 0.15);

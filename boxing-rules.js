@@ -13,6 +13,7 @@ export function newGame() {
 
 export function startRound(g, now) {
   Object.assign(g, {
+    chain: [0, 0], landedAt: [-10, -10], lastDir: [null, null],
     energy: [100, 100], spentAt: [now, now],
     health: [HEALTH, HEALTH], ends: now + ROUND, sudden: false, nextAt: null,
     punch: [null, null], freeAt: [now, now], lean: [0, 0], leanSince: [null, null], wobbleUntil: [now, now], guard: [false, false],
@@ -69,7 +70,7 @@ export function tick(g, hands, now) {
     const d = 1 - s, { dir } = g.punch[s], power = strength(dir, g.lean[d], g.guard[d]);
     g.punch[s] = null;
     g.freeAt[s] = now + (power ? RECOVER : MISSED);
-    if (!power) { g.open[s] = g.freeAt[s]; events.push({ type: 'miss', by: s, dir }); continue; }
+    if (!power) { g.chain[s] = 0; g.open[s] = g.freeAt[s]; events.push({ type: 'miss', by: s, dir }); continue; }
     const counter = now < g.open[d];
     let damage = DAMAGE * power * (counter ? COUNTER : 1);
     if (power < 1) { // a guard wears out under repeated hits
@@ -77,8 +78,15 @@ export function tick(g, hands, now) {
       damage = DAMAGE * Math.min(1, power + GUARD_WEAR * g.blocks[d]++) * (counter ? COUNTER : 1);
       g.blockedAt[d] = now;
     }
+    // Mix up the direction for successive clean hits. A miss, guard or interruption breaks the run.
+    g.chain[d] = 0;
+    const linked = now - g.landedAt[s] <= 1.35 && g.lastDir[s] !== dir;
+    g.chain[s] = power < 1 ? 0 : linked ? g.chain[s] + 1 : 1;
+    g.landedAt[s] = now;
+    g.lastDir[s] = dir;
+    damage += Math.max(0, Math.min(2, g.chain[s] - 1)) * 3;
     g.health[d] = Math.max(0, g.health[d] - damage);
-    events.push({ type: 'hit', by: s, dir, power, counter });
+    events.push({ type: 'hit', by: s, dir, power, counter, combo: g.chain[s] });
     if (!g.health[d] || g.sudden) return [...events, ...endRound(g, s, now)];
   }
   if (!g.sudden && now >= g.ends) {

@@ -12,3 +12,15 @@ import * as rules from './boxing-rules.js';
   assert(rules.punch(g, 0, null, 5));
   assert.equal(rules.stamina(g, 1, 12), 100);
 }
+
+{
+  const g = rules.newGame();
+  const strike = (t, dir) => {
+    assert(rules.punch(g, 0, dir, t));
+    return rules.tick(g, [[0, 0, 1], [0, 0, 1]], t + 0.23)[0].combo;
+  };
+  assert.deepEqual([strike(0, null), strike(1, [1, 0, 0]), strike(2, null)], [1, 2, 3]);
+  assert.equal(g.health[1], 100 - rules.DAMAGE * 3 - 9);
+  assert.equal(strike(3, null), 1);
+  assert.equal(strike(5, [1, 0, 0]), 1);
+}
