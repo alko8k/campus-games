@@ -1,18 +1,7 @@
 import { journal, match } from './history.js';
 
-export function element(tag, text, className) {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  if (className) node.className = className;
-  return node;
-}
-
-export function button(text, action) {
-  const node = element('button', text);
-  node.type = 'button';
-  node.addEventListener('click', action);
-  return node;
-}
+import { element, button } from './ui.js';
+import { playerView } from './profiles.js';
 
 function historyView({ log, api, render, notify, clear }) {
   const section = element('section');
@@ -70,6 +59,7 @@ export function install(api) {
   dialog.append(header, nav, status, body);
   document.body.append(dialog);
   const pages = new Map([['History', historyView]]);
+  pages.set('Players', playerView);
   let selected = 'History';
   const club = {
     api, log, render, pages, dialog,

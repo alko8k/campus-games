@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { match } from './history.js';
+import { profiles } from './profiles.js';
+const a = match({ names: ['Amy', 'Cam'], winner: 0, kind: 'pong' }, 1);
+const b = match({ names: ['Cam', 'Amy'], winner: 0, kind: 'wall' }, 2);
+const c = match({ names: ['Amy', 'Computer'], cpu: [false,true], winner: 0, kind: 'pong' }, 3);
+const d = match({ names: ['Cam', 'Cam'], winner: 0, kind: 'sword' }, 4);
+const people = profiles([a,b,c,d]);
+assert.deepEqual(people.map(p => [p.name, p.wins, p.played]), [['Amy',2,3], ['Cam',1,2]]);
+assert.equal(people[0].games.get('pong'), 2);
