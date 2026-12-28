@@ -1,4 +1,5 @@
 import { lagEstimate } from './play/inputs.js';
+import { demo } from './play/demo.js';
 import { hub } from './play/hub.js';
 import { GAMES } from './games.js';
 import { drawStage } from './draw.js';
@@ -29,6 +30,7 @@ export async function start() {
   $('quality').onchange = graphics;
   graphics();
 
+  let preview = null, previewId = 0;
   const reserved = new Map();
   const slots = [null, null]; // each: { conn, name, heard }
   const hands = [[0.3, 0.9, 0.3], [0.3, 0.9, 0.3]], targets = [...hands]; // where each player's phone points
@@ -58,6 +60,7 @@ export async function start() {
     select(id) {
       if (playing() || !Object.hasOwn(GAMES, id)) return;
       if (id !== kind) slots.forEach(p => { if (p) p.ready = false; });
+      stopPreview();
       kind = id;
       for (const input of $('games').querySelectorAll('input')) input.checked = input.value === id;
       render();
@@ -162,7 +165,8 @@ export async function start() {
 
   function render() {
     const result = game?.result(), joined = slots.filter(Boolean).length;
-    $('join').hidden = $('panel').hidden = !!game && !paused && !result;
+    $('panel').hidden = !!game && !paused && !result;
+    $('join').hidden = !!preview || $('panel').hidden;
     $('level').hidden = joined === 2;
     $('menu').hidden = !playing();
     slots.forEach((p, i) => {
@@ -198,6 +202,27 @@ export async function start() {
     $('games').append(label);
   }
 
+  function stopPreview() {
+    previewId++;
+    preview = null;
+    $('preview').textContent = 'Preview';
+  }
+  $('preview').onclick = async () => {
+    if (preview) return stopPreview();
+    const token = ++previewId;
+    $('preview').textContent = 'Loading…';
+    try {
+      await prepare(kind);
+      if (token !== previewId || playing()) return;
+      preview = demo(GAMES[kind], table.difficulty);
+      $('preview').textContent = 'End preview';
+      $('join').hidden = true;
+    } catch {
+      stopPreview();
+      $('note').textContent = 'Preview unavailable. Try another game.';
+    }
+  };
+  $('preview').addEventListener('click', () => { if (!preview) render(); });
   $('random').onclick = () => {
     const choices = Object.keys(GAMES).filter(id => id !== kind);
     api.select(choices[Math.floor(Math.random() * choices.length)]);
@@ -205,6 +230,7 @@ export async function start() {
 
   // Runs the countdown. A resumed game keeps its score.
   function begin(fresh) {
+    stopPreview();
     if (fresh) { game = null; api.emit('start', snapshot()); }
     game ??= GAMES[kind].create(table);
     reserved.clear();
@@ -325,7 +351,7 @@ export async function start() {
     }
     shake = Math.max(0, shake - dt * 5);
     if (!game) lobbyHands(hands, slots);
-    drawStage($('court'), clock, still.matches ? 0 : shake, game);
+    drawStage($('court'), clock, still.matches ? 0 : shake, preview || game);
     requestAnimationFrame(frame);
   }
 
