@@ -12,3 +12,10 @@ const b = { z0: 0, z1: 0.4, spin: -0.15 };
 assert.equal(rules.across(b, 0), 0);
 assert.equal(rules.across(b, 1), 0.4);
 assert(rules.across(b, rules.BOUNCE) < b.z1 * rules.BOUNCE);
+
+const rally = rules.newGame();
+for (let i = 0; i < 4; i++) {
+  const t = i ? rally.ball.t0 + rally.ball.T : 0;
+  assert.equal(rules.swing(rally, i % 2, 0.5, t, 0).smash, i === 3);
+}
+assert(rally.ball.T < 0.6 && rally.ball.T >= 0.42);

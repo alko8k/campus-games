@@ -27,7 +27,8 @@ export function create(table) {
     bounced = false;
     cpuAt = null;
     if (power > 0.6) table.shake();
-    if (e.quality === 'perfect') table.call('Perfect!');
+    if (e.smash) { table.call('Smash!'); table.shake(); }
+    else if (e.quality === 'perfect') table.call('Perfect!');
     say(s, Math.abs(g.ball.spin) > 0.1 ? 'Sidespin!' : 'Nice hit', e.quality === 'serve' ? '' : e.quality, 40);
     table.sound(620 + power * 300, 0.4);
   }
@@ -119,6 +120,12 @@ export function create(table) {
         x.fillStyle = INK;
         x.beginPath(); x.roundRect(703, 135, 194, 54, 21); x.fill();
         text(x, `Rally ${g.rally}`, 800, 163, 32);
+        if (g.rally >= 3 && !g.ball.out) {
+          const cx = receiver(g) ? 1190 : 410;
+          x.fillStyle = '#ffe066';
+          x.beginPath(); x.roundRect(cx - 152, 135, 304, 54, 21); x.fill();
+          text(x, 'Perfect hit to smash', cx, 163, 26, INK);
+        }
       }
       scoreboard(x, g.score, [nameOf(0), nameOf(1)]);
     },

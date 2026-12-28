@@ -15,9 +15,11 @@ function launch(g, side, power, now, quality, out, aim, brush) {
   const z0 = g.ball?.z1 ?? 0.1, z1 = (side ? -1 : 1) * Math.max(-0.53, Math.min(0.53, aim));
   const spin = (side ? -1 : 1) * brush * 0.19;
   g.ball = { from: side, t0: now, T, out, z0, z1, spin };
+  const smash = quality === 'perfect' && g.rally >= 3 && power >= 0.5;
+  if (smash) g.ball.T = Math.max(0.42, T * 0.75);
   g.phase = 'rally';
   g.rally++;
-  return { type: 'hit', side, quality };
+  return { type: 'hit', side, quality, smash };
 }
 
 export function swing(g, side, power, now, lag = LAG, aim = 0, brush = 0) {
