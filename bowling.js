@@ -22,7 +22,7 @@ export function create(table) {
     phase = 'aim'; since = now; ball = null; down = [];
     side = g.turn; shown = [...g.standing];
     const first = PINS.find((_, i) => shown[i]);
-    plan = first.x + (Math.random() - Math.random()) * 0.25;
+    plan = first.x + (Math.random() - Math.random()) * 0.25 / (table.difficulty ?? 1);
     say(side, 'Your turn', 'Aim true, flick hard');
     say(1 - side, 'Wait', `${nameOf(side)}'s turn`);
   }
