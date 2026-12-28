@@ -12,7 +12,9 @@
   <p id="call" role="status"></p>
   <button id="menu" type="button" hidden>Quit game</button>
   <button id="sound" type="button" aria-pressed="false">Sound off</button>
+  <ul id="invites" aria-label="Game invites" aria-live="polite"></ul>
   <section id="panel" aria-labelledby="title">
+    <nav><button id="me" type="button">Create your player</button><button id="ranks" type="button">Leaderboard</button></nav>
     <div>
       <h1 id="title">Pick a game</h1>
       <p id="note">Scan with your phone. It becomes your paddle.</p>
@@ -25,6 +27,34 @@
     </div>
     <div id="join"><div id="qr"></div><p id="link" class="small"></p></div>
   </section>
+  <dialog id="people" aria-labelledby="people-title">
+    <button class="close" type="button" aria-label="Close">Close</button>
+    <h2 id="people-title">You and your friends</h2>
+    <form id="sign-up">
+      <label for="player-name">Your name</label>
+      <input id="player-name" class="field" maxlength="12" autocomplete="nickname" required>
+      <button>Create your player</button>
+      <p class="small">Your player lives in this browser. Friends and the leaderboard see this name.</p>
+    </form>
+    <div id="mine" hidden>
+      <p>Your friend code <strong id="my-code"></strong></p>
+      <p id="my-score" class="small"></p>
+      <form id="add">
+        <label for="friend-code">Add a friend by their code</label>
+        <input id="friend-code" class="field" maxlength="6" autocomplete="off" autocapitalize="characters" required>
+        <button>Add friend</button>
+      </form>
+      <ul id="asks" class="rows" aria-label="Friend requests"></ul>
+      <ul id="friends" class="rows" aria-label="Friends"></ul>
+    </div>
+    <p id="social-note" role="status"></p>
+  </dialog>
+  <dialog id="board" aria-labelledby="board-title">
+    <button class="close" type="button" aria-label="Close">Close</button>
+    <h2 id="board-title">Leaderboard</h2>
+    <p id="board-note" class="small" role="status"></p>
+    <ol id="top" class="rows"></ol>
+  </dialog>
 </main>
 <main id="laptop" hidden>
   <h1>Open this on a laptop</h1>

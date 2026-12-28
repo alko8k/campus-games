@@ -40,3 +40,12 @@ Edit its script in `models/`, then run it with Blender's Python to rebuild the `
 Eight games: ping pong, sword fight, basketball, bowling, boxing, longboat race, goose chase and wall climb.
 A new one only needs its own files plus one line in `games.js`.
 None of it has been tried on real iPhones yet, so flick feel (`motion.js`, and `LAG` in `pong-rules.js`) may need tuning.
+
+## Players, friends and points
+
+`social.js` talks to a Supabase database set up by `supabase/schema.sql`. The page can only call the functions listed at the end
+of that file. `config.js` holds the address and the public key. A player is a secret kept in one browser, so clearing it loses
+the player. A win is worth 20 points and a loss costs 10, once both screens agree on the result. Only five matches a day against
+the same person count.
+
+    supabase/test.sh    # checks the database in a throwaway local Postgres

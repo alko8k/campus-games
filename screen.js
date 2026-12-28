@@ -1,6 +1,7 @@
 import { GAMES } from './games.js';
 import { drawStage } from './draw.js';
 import { load } from './world.js';
+import { startSocial } from './social.js';
 import { makeSync, delayFor, seeded, TICK } from './sync.js';
 
 const $ = id => document.getElementById(id);
@@ -33,7 +34,7 @@ export async function start() {
   // With no phones, the trackpad plays this screen's side. The computer fills whatever is empty.
   const isCpu = s => !match && !slots[s] && !(s === 0 && !slots[1]);
   const nameOf = s => match?.names[s] || slots[s]?.name || (isCpu(s) ? 'Computer' : DEFAULT[s]);
-  const myName = () => slots[0]?.name || 'Player';
+  const myName = () => social.name || slots[0]?.name || 'Player';
   const send = (s, m) => phone(s)?.conn.open && phone(s).conn.send(m);
   const both = m => { send(0, m); send(1, m); };
   const table = {
@@ -43,6 +44,23 @@ export async function start() {
     recenter: () => both({ t: 'cal' }),
     shake: () => (shake = 1),
   };
+
+  const social = startSocial({
+    invite() {
+      if (playing() || rival) return null;
+      stopFinding();
+      mode = 'friend';
+      render();
+      return { game: kind, room: code };
+    },
+    accept(room, game) {
+      if (rival || playing()) return;
+      stopFinding();
+      kind = game;
+      challenge(room);
+    },
+    changed: () => tell({ t: 'name', name: myName() }),
+  });
 
   // ---- phones ----
   function host() {
@@ -86,7 +104,7 @@ export async function start() {
       if (i >= 0) slots[i].heard = Date.now();
       if (m.t === 'ping') conn.send({ t: 'pong' });
       else if (m.t === 'join' && i < 0) join(conn, tidy(m.name));
-      else if (m.t === 'rival' && i < 0) meet(conn, tidy(m.name), true);
+      else if (m.t === 'rival' && i < 0) meet(conn, m, true);
       else if (m.t === 'aim' && i >= 0 && isDirection(m.d)) targets[s] = m.d;
       else if (m.t === 'swing' && i >= 0 && Number.isFinite(m.p)) onSwing(s, Math.min(1, Math.max(0, m.p)), isDirection(m.v) ? m.v : null);
     });
@@ -129,7 +147,7 @@ export async function start() {
     const conn = peer.connect(id, { reliable: true, serialization: 'json' });
     const call = dialing = { fail() { if (dialing !== call) return; dialing = null; clearTimeout(timer); conn.close(); fail(); } };
     const timer = setTimeout(call.fail, 8000);
-    conn.on('open', () => conn.send({ t: 'rival', name: myName() }));
+    conn.on('open', () => conn.send({ t: 'rival', name: myName(), code: social.code }));
     conn.on('data', m => {
       if (conn === rival?.conn) return hear(m);
       if (dialing !== call) return;
@@ -138,7 +156,7 @@ export async function start() {
         dialing = null;
         clearTimeout(timer);
         kind = m.kind;
-        meet(conn, tidy(m.name), false);
+        meet(conn, m, false);
       }
     });
     conn.on('close', () => { if (conn === rival?.conn) part(true); else call.fail(); });
@@ -173,13 +191,13 @@ export async function start() {
     finder = null;
   }
 
-  function meet(conn, name, host) {
+  function meet(conn, { name, code: friendCode }, host) {
     if (rival || playing()) return conn.send({ t: 'busy' });
-    rival = { conn, name: name || 'Player', ready: false, heard: Date.now(), host, trips: [] };
+    rival = { conn, name: tidy(name) || 'Player', code: /^[A-Z2-9]{6}$/.test(friendCode) ? friendCode : null, ready: false, heard: Date.now(), host, trips: [] };
     me = host ? 0 : 1;
     ready = !!finding; // looking for a random player already means you want to play
     if (host) {
-      tell({ t: 'hello', name: myName(), kind });
+      tell({ t: 'hello', name: myName(), code: social.code, kind });
       for (let i = 0; i < 6; i++) setTimeout(() => tell({ t: 'echo', at: performance.now() }), i * 120);
     }
     if (ready) tell({ t: 'ready' });
@@ -227,19 +245,20 @@ export async function start() {
 
   function tryStart() {
     if (!rival?.host || !rival.ready || !ready || playing()) return;
-    const m = { t: 'match', kind, seed: crypto.getRandomValues(new Uint32Array(1))[0], delay: delayFor(rival.trips.sort((a, b) => a - b)[rival.trips.length >> 1] ?? 100) };
+    const m = { t: 'match', kind, id: crypto.randomUUID(), seed: crypto.getRandomValues(new Uint32Array(1))[0], delay: delayFor(rival.trips.sort((a, b) => a - b)[rival.trips.length >> 1] ?? 100) };
     tell(m);
     startMatch(m);
   }
 
-  function startMatch({ kind: k, seed, delay }) {
+  function startMatch({ kind: k, id, seed, delay }) {
     kind = k;
     ready = rival.ready = false;
     swings = [];
     const names = [];
-    names[me] = slots[0]?.name || 'You';
+    names[me] = social.name || slots[0]?.name || 'You';
     names[1 - me] = rival.name;
-    match = { delay, names, spare: 0, quiet: 0, forfeit: null, random: seeded(seed), sync: makeSync(delay, (n, input) => tell({ t: 'i', n, ...input })) };
+    match = { id, delay, names, spare: 0, quiet: 0, forfeit: null, random: seeded(seed), sync: makeSync(delay, (n, input) => tell({ t: 'i', n, ...input })) };
+    social.started(id, rival.code, kind);
     begin(true);
   }
 
@@ -249,6 +268,7 @@ export async function start() {
 
   function render() {
     const result = outcome(), split = mode === 'split', waiting = finding || dialing, won = result?.winner;
+    if (result && match && !match.told) { match.told = true; social.finished(match.id, won === me); }
     $('panel').hidden = !!game && !paused && !result;
     $('menu').hidden = !playing() && !rival;
     $('menu').textContent = playing() ? (match ? 'Give up' : 'Quit game') : 'Leave';
