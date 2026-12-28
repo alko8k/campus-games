@@ -1,9 +1,9 @@
-import { newShootout, shoot, tick, hoopAt, FLIGHT } from './hoops-rules.js';
+import { newShootout, shoot, tick, hoopAt, FLIGHT, IN } from './hoops-rules.js';
 import { split, scoreboard, text, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, eyes, model, point, render, toStage } from './world.js';
 
 export const TITLE = 'Basketball';
-export const HOW = 'Tilt to aim, flick to shoot at the sliding hoop.';
+export const HOW = 'Tilt to aim, flick to shoot: three in a row earns extra, a miss reloads slower.';
 
 // Metres. WIDE turns a rules position (-1 to 1) into a sideways distance at the hoop.
 const WIDE = 0.9, RIM = 2.45, HOOPZ = -1.6, BALL = 0.18, DOTS = 10;
@@ -32,10 +32,10 @@ export function create(table) {
     // One error per shot, so the hand holds still on it instead of jittering.
     const r = clamp(hoopAt(g, Math.max(now, cpuAt) + FLIGHT) + cpuError) * 0.5;
     table.aim(s, [r, 0.6, Math.sqrt(0.64 - r * r)]);
-    if (now < cpuAt) return;
+    if (now < cpuAt || now < g.ready[s]) return;
     shoot(g, s, aimOf(s), now);
     cpuAt = null;
-    cpuError = (Math.random() - 0.5) * 0.6;
+    cpuError = (Math.random() - 0.5) * 0.5;
   }
 
   const scene = newScene({ focus: [0, 1, 0], reach: 4.2 });
@@ -88,7 +88,7 @@ export function create(table) {
 
   // The ball in the air, then dropping through the net or bouncing off the rim.
   function fly(ball, start, s, shot, hx, age) {
-    const p = age / FLIGHT, late = age - FLIGHT, made = shot.off < 0.2;
+    const p = age / FLIGHT, late = age - FLIGHT, made = shot.off < IN;
     const slide = hoopAt(g, shot.land) * WIDE, then = LANE[s] + slide, miss = shot.aim * WIDE - slide, away = Math.sign(miss) || 1;
     // A miss is drawn at least on the rim, so it never looks like it went in.
     const tx = made ? then : then + away * Math.max(0.36, Math.abs(miss));
@@ -103,7 +103,7 @@ export function create(table) {
 
   function pose(s, now) {
     const { p, eye, stand, net, held, ownHeld, mine, theirs, dots } = sides[s], shot = g.shots[s];
-    const age = shot ? now - shot.at : 9, late = age - FLIGHT, made = shot && shot.off < 0.2;
+    const age = shot ? now - shot.at : 9, late = age - FLIGHT, made = shot && shot.off < IN;
     const aim = aimOf(s), hx = LANE[s] + hoopAt(g, now) * WIDE;
     stand.position.set(hx, 0, HOOPZ);
 
@@ -133,7 +133,7 @@ export function create(table) {
     point(p.right, dir);
 
     // A new ball pops into the hand when they can shoot again.
-    const fresh = age - FLIGHT - 0.25;
+    const fresh = now - g.ready[s];
     held.visible = fresh >= 0;
     held.scale.setScalar(Math.min(1, 0.4 + fresh * 5));
 
@@ -155,7 +155,7 @@ export function create(table) {
   function pop(x, s, now, cam, half) {
     const won = popups[s], old = won ? now - won.at : 9;
     if (old >= 1.1) return;
-    const str = won.points === 3 ? 'Swish! +3' : '+2';
+    const str = won.str;
     const [px, py] = toStage([LANE[s] + hoopAt(g, now) * WIDE, RIM + 0.95 + old * 0.3, HOOPZ], cam);
     x.font = "800 72px ui-rounded, system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.lineWidth = 14; x.strokeStyle = INK; x.lineJoin = "round";
     const mid = views.length > 1 ? 400 + cam.userData.half * 800 : 800, room = x.measureText(str).width / 2 + 20;
@@ -180,11 +180,11 @@ export function create(table) {
       computer(now);
       const e = tick(g, now);
       if (e?.type === 'shot') {
-        const { side, points } = e;
-        if (points) popups[side] = { points, at: now };
-        say(side, points === 3 ? 'Swish! +3' : points ? 'Good! +2' : 'Miss', '', points ? 60 : 150);
+        const { side, points, swish, streak } = e, str = `${swish && points ? 'Swish! ' : ''}+${points}`;
+        if (points) popups[side] = { str, at: now };
+        say(side, points ? str : 'Miss', !points ? 'Slower reload' : streak >= 3 ? `${streak} in a row!` : '', points ? 60 : 150);
         table.sound(points ? 500 + points * 120 : 180, 0.3, 0.2);
-        if (points === 3) table.shake();
+        if (swish) table.shake();
       } else if (e?.type === 'overtime') {
         warned = false;
         table.call('Overtime!');

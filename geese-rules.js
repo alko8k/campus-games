@@ -1,9 +1,9 @@
 // Goose chase rules. Pure logic; t is seconds since the round started.
-export const ROUND = 45, CAP = 75, SAFE = 1.2, RECHARGE = 1.2, SLOW = 1.2;
-export const REACH = { time: 0.8, x: 0.45 }; // how soon and how far across a goose can be shooed
+export const ROUND = 45, CAP = 75, SAFE = 0.5, RECHARGE = 2.2, SLOW = 1.2;
+export const REACH = { time: 0.55, x: 0.45 }; // how soon and how far across a goose can be shooed
 export const SIZE = { goose: 0.3, puddle: 0.33, coffee: 0.3 }; // half widths, where the path runs from -1 to 1
 
-export const distance = t => 6 * t + 0.07 * t * t; // how far everyone has jogged, so it speeds up
+export const distance = t => 7 * t + 0.11 * t * t; // how far everyone has jogged, so it speeds up
 
 function random(seed) {
   return () => {
@@ -17,7 +17,7 @@ function random(seed) {
 // Everything on the path, by the time it reaches the players. Both sides read this one list.
 export function course(seed) {
   const r = random(seed), items = [];
-  for (let at = 2.5; at < CAP; at += Math.max(0.55, 1.15 - at * 0.012) * (0.85 + r() * 0.3)) {
+  for (let at = 2.5; at < CAP; at += Math.max(0.42, 1 - at * 0.014) * (0.85 + r() * 0.3)) {
     const k = r(), type = k < 0.6 ? 'goose' : k < 0.75 ? 'puddle' : 'coffee';
     items.push({ at, type, x: r() * 1.7 - 0.85 });
   }

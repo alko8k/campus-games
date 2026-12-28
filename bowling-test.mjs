@@ -26,10 +26,16 @@ assert.equal(score(g, 0), 6);
 let seed = 1;
 const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-let strikes = 0;
-for (let i = 0; i < 20000; i++) strikes += knock(rack(), (rand() - 0.5) * 0.3, rand).length === 10;
-console.log('centre strike rate', strikes / 20000);
-assert.ok(strikes > 5000 && strikes < 8000);
+const strikes = (x, power) => {
+  let n = 0;
+  for (let i = 0; i < 20000; i++) n += knock(rack(), x + (rand() - 0.5) * 0.06, rand, power).length === 10;
+  return n / 20000;
+};
+const hard = strikes(0, 1), soft = strikes(0, 0.2), wide = strikes(0.15, 1);
+console.log('strike rate: hard', hard, 'soft', soft, 'off the pocket', wide);
+assert.ok(hard > 0.3 && hard < 0.45, 'a true hard ball strikes often, not always');
+assert.ok(soft < 0.1, 'power matters');
+assert.ok(wide < 0.08, 'narrow pocket');
 assert.equal(knock(rack(), 1.2, rand).length, 0);
 assert.equal(knock(PINS.map(() => false), 0, rand).length, 0);
 

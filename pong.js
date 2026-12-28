@@ -1,9 +1,9 @@
-import { newGame, swing, tick, restartPoint, receiver, height, BOUNCE } from './pong-rules.js';
+import { newGame, swing, tick, restartPoint, receiver, height, BOUNCE, SERVE } from './pong-rules.js';
 import { split, scoreboard } from './draw.js';
 import { newScene, bay, person, eyes, model, paint, point, render, toStage } from './world.js';
 
 export const TITLE = 'Ping pong';
-export const HOW = 'Swing when the ring closes on you. First to 7, win by 2.';
+export const HOW = 'One swing, right as the ring closes: early or late loses the point. First to 7, win by 2.';
 export const PRESS = true; // in touch mode, swing on press rather than release
 
 const TOP = 0.76, REACH = [1.5, -1.5], RIGHT = [0.3, -0.3]; // table height, where each player meets the ball, and their paddle side, in metres
@@ -14,20 +14,20 @@ export function create(table) {
 
   function announceServe() {
     table.call(`${nameOf(g.server)} to serve`);
-    say(g.server, 'Your serve', 'Swing to serve');
-    say(1 - g.server, 'Get ready', 'Swing when the ball reaches you');
+    say(g.server, 'Your serve', `Swing within ${SERVE} seconds`);
+    say(1 - g.server, 'Get ready', 'One swing, dead on time');
   }
 
   function hit(s, power, travel, now, lag) {
     swungAt[s] = now;
     const e = swing(g, s, power, now, lag);
     if (!e) return;
-    if (e.type === 'early') return say(s, 'Too early', 'Wait for the ring to close');
+    if (e.type === 'early') { table.call('Too early!'); table.sound(180, 0.3, 0.2); return say(s, 'Too early', 'You lose the point', 150); }
     bounced = false;
     cpuAt = null;
     if (power > 0.6) table.shake();
     if (e.quality === 'perfect') table.call('Perfect!');
-    say(s, 'Nice hit', e.quality === 'serve' ? '' : e.quality, 40);
+    say(s, g.ball.out ? 'Too wild' : 'Nice hit', e.quality === 'serve' ? '' : e.quality, 40);
     table.sound(620 + power * 300, 0.4);
   }
 
@@ -36,7 +36,7 @@ export function create(table) {
     if (s === undefined) return;
     if (g.phase === 'serve' && g.server === s && now - g.since > 1.3) hit(s, 0.4, null, now, 0);
     else if (g.phase === 'rally' && receiver(g) === s && !g.ball.out) {
-      if (cpuAt === null) cpuAt = Math.random() < 0.07 + g.rally * 0.015 ? Infinity : g.ball.t0 + g.ball.T + (Math.random() - 0.5) * 0.25;
+      if (cpuAt === null) cpuAt = Math.random() < 0.06 + g.rally * 0.012 ? Infinity : g.ball.t0 + g.ball.T + (Math.random() - 0.5) * 0.18;
       if (now >= cpuAt) hit(s, 0.1 + Math.random() * 0.6, null, now, 0);
     }
   }

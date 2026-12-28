@@ -1,15 +1,17 @@
 // Ping pong rules. No drawing or networking, so test.mjs can play whole matches. Times are in seconds.
-export const WINDOW = 0.18;  // how early or late a swing still connects
+export const WINDOW = 0.11;  // how early or late a swing still connects
+const PERFECT = 0.045, BACKSWING = 0.45; // a flick this long before the ball arrives is only winding up
 export const LAG = 0.08;     // phone swing detection plus network delay, credited back to the player
 export const BOUNCE = 0.68;  // how far along its flight the ball touches the table
+export const SERVE = 8;    // seconds to serve before the point is lost
 const WIN = 7;
 
-export const newGame = () => ({ score: [0, 0], server: 0, phase: 'serve', since: 0, rally: 0, ball: null, lock: [0, 0], winner: null });
+export const newGame = () => ({ score: [0, 0], server: 0, phase: 'serve', since: 0, rally: 0, ball: null, winner: null });
 
 export const receiver = g => 1 - g.ball.from;
 
 function launch(g, side, power, now, quality, out) {
-  const T = Math.max(0.5, (1.3 - 0.5 * power - Math.min(g.rally, 12) * 0.02) * (quality === 'perfect' ? 0.88 : 1));
+  const T = Math.max(0.42, (1.2 - 0.5 * power - Math.min(g.rally, 14) * 0.035) * (quality === 'perfect' ? 0.8 : 1));
   g.ball = { from: side, t0: now, T, out };
   g.phase = 'rally';
   g.rally++;
@@ -18,16 +20,15 @@ function launch(g, side, power, now, quality, out) {
 
 export function swing(g, side, power, now, lag = LAG) {
   if (g.phase === 'serve') return side === g.server ? launch(g, side, power * 0.6, now, 'serve', false) : null;
-  if (g.phase !== 'rally' || receiver(g) !== side || g.ball.out || now < g.lock[side]) return null;
+  if (g.phase !== 'rally' || receiver(g) !== side || g.ball.out || g.ball.missed) return null;
   const off = now - lag - (g.ball.t0 + g.ball.T);
-  if (off < -0.6) return null; // still following through from the last shot
+  if (off < -BACKSWING || off > WINDOW) return null;
   if (off < -WINDOW) {
-    g.lock[side] = now + 0.25; // discourages shaking, but forgives a quick backswing
+    g.ball.missed = true; // one swing per ball; tick gives the point away
     return { type: 'early', side };
   }
-  if (off > WINDOW) return null;
-  const quality = Math.abs(off) < 0.07 ? 'perfect' : off < 0 ? 'bit early' : 'bit late';
-  return launch(g, side, power, now, quality, power > 0.85 && Math.abs(off) > 0.12);
+  const quality = Math.abs(off) < PERFECT ? 'perfect' : off < 0 ? 'bit early' : 'bit late';
+  return launch(g, side, power, now, quality, power > 0.75 && Math.abs(off) > 0.06);
 }
 
 // wait is the extra delay of an online match, so a late swing still has time to arrive.
@@ -38,13 +39,17 @@ export function tick(g, now, wait = 0) {
     g.ball = null;
     return { type: 'serve', side: g.server };
   }
-  if (g.phase !== 'rally') return null;
-  const { from, t0, T, out } = g.ball;
-  if (now < t0 + T + (out ? 0 : WINDOW + LAG + wait)) return null;
-  const side = out ? 1 - from : from;
+  let side, out = false;
+  if (g.phase === 'serve') {
+    if (now - g.since <= SERVE) return null;
+    side = 1 - g.server;
+  } else if (g.phase === 'rally') {
+    out = g.ball.out;
+    if (now < g.ball.t0 + g.ball.T + (out ? 0 : WINDOW + LAG + wait)) return null;
+    side = out ? receiver(g) : g.ball.from;
+  } else return null;
   g.score[side]++;
   g.rally = 0;
-  g.lock = [0, 0];
   g.since = now;
   const [a, b] = g.score;
   g.server = Math.floor((a + b) / 2) % 2;
@@ -60,7 +65,7 @@ export function tick(g, now, wait = 0) {
 // Replays the current point, for when a phone drops out.
 export function restartPoint(g, now) {
   if (g.phase === 'over') return;
-  Object.assign(g, { phase: 'serve', since: now, ball: null, rally: 0, lock: [0, 0] });
+  Object.assign(g, { phase: 'serve', since: now, ball: null, rally: 0 });
 }
 
 // Height above the table (1 is about head height) at progress p, where 1 is the ideal moment to swing.
