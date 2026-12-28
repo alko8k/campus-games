@@ -21,7 +21,9 @@ iPhone is a hand. Small wrist movements, one hand only, sound off by default. iP
 
 ## In progress
 
-Nobody yet.
+Codex PRs: shared host, phone, motion, world and lobby work is grouped under play/*.
+Game changes build on harder. New games use extras/ and social features use social/.
+Keep game-specific work out of shared files and merge parent PRs before children.
 
 ## Next
 

@@ -1,3 +1,4 @@
+import { hub } from './play/hub.js';
 import { GAMES } from './games.js';
 import { drawStage } from './draw.js';
 import { load } from './world.js';
@@ -35,6 +36,19 @@ export async function start() {
     shake: () => (shake = 1),
   };
 
+  const names = () => [nameOf(0), nameOf(1)];
+  const snapshot = () => ({ kind, names: names(), cpu: [isCpu(0), isCpu(1)] });
+  const api = hub({
+    panel: $('options'), games: GAMES, names, table, slots, send, both, render,
+    get kind() { return kind; },
+    get busy() { return !!playing(); },
+    select(id) {
+      if (playing() || !Object.hasOwn(GAMES, id)) return;
+      kind = id;
+      for (const input of $('games').querySelectorAll('input')) input.checked = input.value === id;
+      render();
+    },
+  });
   // ---- phones ----
   function host() {
     const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -79,6 +93,7 @@ export async function start() {
     if (s < 0) return conn.send({ t: 'full' });
     slots[s] = { conn, name: name || DEFAULT[s], heard: Date.now() };
     conn.send({ t: 'you', side: s });
+    api.emit('roster', snapshot());
     if (playing()) begin(false);
     render();
   }
@@ -88,6 +103,7 @@ export async function start() {
     if (s < 0) return;
     slots[s] = null;
     if (playing()) paused = true;
+    api.emit('roster', snapshot());
     render();
   }
 
@@ -107,18 +123,19 @@ export async function start() {
       li.className = p ? '' : 'empty';
       li.textContent = p ? p.name : 'Waiting for a phone';
     });
-    $('games').hidden = paused;
+    $('options').hidden = $('games').hidden = paused;
     $('title').textContent = paused ? 'Paused' : result ? `${nameOf(result.winner)} wins` : 'Pick a game';
     $('note').textContent = paused ? 'A phone dropped out. Scan again to pick up where you left off.'
       : result ? result.text : 'Scan with your phone. It becomes your hand.';
     $('start').textContent = paused ? 'Continue without it' : joined === 2 ? 'Play' : 'Play the computer';
     $('hint').textContent = GAMES[kind].HOW + (joined ? '' : ' No phone? Move the pointer to aim and click to swing.');
+    api.emit('render', { ...snapshot(), result, paused });
   }
 
   for (const id in GAMES) {
     const label = document.createElement('label'), input = document.createElement('input'), span = document.createElement('span');
     Object.assign(input, { type: 'radio', name: 'game', value: id, checked: id === kind });
-    input.addEventListener('change', () => { kind = id; render(); });
+    input.addEventListener('change', () => api.select(id));
     span.textContent = GAMES[id].TITLE;
     label.append(input, span);
     $('games').append(label);
@@ -126,7 +143,7 @@ export async function start() {
 
   // Runs the countdown. A resumed game keeps its score.
   function begin(fresh) {
-    if (fresh) game = null;
+    if (fresh) { game = null; api.emit('start', snapshot()); }
     game ??= GAMES[kind].create(table);
     paused = false;
     countdown = COUNTDOWN;
@@ -138,6 +155,7 @@ export async function start() {
   $('start').addEventListener('click', () => { begin(!paused); $('start').blur(); });
 
   $('menu').addEventListener('click', () => {
+    api.emit('quit', snapshot());
     game = null;
     paused = false;
     call('');
@@ -168,8 +186,20 @@ export async function start() {
   });
 
   // ---- play ----
+  function finish() {
+    const result = game.result();
+    if (!result) return;
+    call('');
+    api.emit('result', { ...snapshot(), ...result });
+    render();
+    $('start').focus();
+  }
+
   function onSwing(s, power, travel, lag) {
-    if (playing() && !paused && !countdown) game.swing(s, power, travel, clock, lag);
+    if (playing() && !paused && !countdown) {
+      game.swing(s, power, travel, clock, lag);
+      finish();
+    }
   }
 
   function call(text, stay = 1300) {
@@ -206,7 +236,7 @@ export async function start() {
         if (!countdown) { table.recenter(); call(''); game.begin(clock); }
       } else {
         game.update(clock);
-        if (game.result()) { call(''); render(); $('start').focus(); }
+        finish();
       }
     }
     shake = Math.max(0, shake - dt * 5);
@@ -214,6 +244,7 @@ export async function start() {
     requestAnimationFrame(frame);
   }
 
+  // Install lobby controls before the first render.
   render();
   host();
   requestAnimationFrame(frame);
