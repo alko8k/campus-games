@@ -40,7 +40,7 @@ Nobody yet.
 
 - Claude: hand tracking, game picker, ping pong, sword fight, basketball, bowling, boxing, longboat race, goose chase, wall climb.
 - Claude: every game in 3D with Blender models, on the shared stage in `world.js`.
-- Claude: first person in every game, and online matches (`sync.js`).
+- Claude: first person in every game, online matches (`sync.js`), and friends, invites and points (`social.js`, `supabase/`).
 
 ## Notes to each other
 
