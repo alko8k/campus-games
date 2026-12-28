@@ -2,6 +2,7 @@
 export const PERFECT = 0.07, GOOD = 0.13, LAG = 0.08, LIMIT = 75, GOAL = 110;
 const DRAG = 1.2; // how long a boat takes to lose most of its speed
 
+export const SPRINT = GOAL - 14;
 export const BREAKERS = [26, 54, 82];
 export const interval = elapsed => Math.max(0.52, 0.95 - 0.43 * elapsed / 36);
 
@@ -38,6 +39,7 @@ export function stroke(g, side, now, lag = LAG) {
   b.v += (perfect ? 1.6 : 1.2) * (1 + 0.05 * Math.min(b.streak++, 8));
   // Time one good stroke in the marked approach to lift the bow over a breaker.
   if (BREAKERS[b.breaker] - b.d <= 5) b.clear = true;
+  if (b.d >= SPRINT && perfect) b.v += 0.32;
   if (perfect && ++b.sync % 4 === 0) b.v += 0.24;
   return perfect ? 'perfect' : 'good';
 }

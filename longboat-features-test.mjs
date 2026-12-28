@@ -25,3 +25,11 @@ for (const clear of [true, false]) {
   assert.equal(b.breaker, 1);
   assert.equal(b.crashAt < 0, clear);
 }
+
+{
+  const race = rules.newRace();
+  rules.start(race, 0);
+  race.boats[0].d = rules.SPRINT;
+  for (const s of [0, 1]) rules.stroke(race, s, 1, 0);
+  assert(race.boats[0].v > race.boats[1].v);
+}

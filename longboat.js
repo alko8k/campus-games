@@ -1,4 +1,4 @@
-import { newRace, start, stroke, tick, BREAKERS, GOAL, LIMIT, LAG } from './longboat-rules.js';
+import { newRace, start, stroke, tick, BREAKERS, SPRINT, GOAL, LIMIT, LAG } from './longboat-rules.js';
 import { text, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, model, paint, point, camera, render } from './world.js';
 
@@ -16,7 +16,7 @@ const WORDS = { perfect: 'Perfect', good: 'Good', off: 'Off beat' };
 export function create(table) {
   const { isCpu, nameOf, hands, say } = table, g = newRace();
   const paddled = [-9, -9], splashed = [-9, -9], rated = [null, null], said = [null, null], plan = [null, null];
-  let drummed = 0;
+  let drummed = 0, sprint = false;
 
   function paddle(s, now, lag) {
     const r = stroke(g, s, now, lag);
@@ -214,6 +214,9 @@ export function create(table) {
   function progress(x) {
     x.fillStyle = INK; x.beginPath(); x.roundRect(300, 30, 1000, 112, 24); x.fill();
     for (const s of [0, 1]) {
+      if (g.boats[s].d >= SPRINT) {
+        text(x, 'Sprint', 1434, 60 + s * 52, 30, COLORS[s], 'left');
+      }
       const y = 60 + s * 52, p = Math.min(1, g.boats[s].d / GOAL);
       for (let i = 0; i < 4; i++) {
         x.fillStyle = i < g.boats[s].sync % 4 ? COLORS[s] : '#6a7889';
@@ -241,6 +244,10 @@ export function create(table) {
       for (const s of [0, 1]) if (isCpu(s)) computer(s, now);
       for (; g.beats[drummed] <= now; drummed++) table.sound(110, 0.35, 0.09);
       const won = tick(g, now);
+      if (!sprint && g.boats.some(b => b.d >= SPRINT)) {
+        sprint = true;
+        table.call('Final sprint!');
+      }
       for (const s of [0, 1]) if (g.boats[s].crashAt === now) splashed[s] = now;
       if (!won) return;
       table.call(`${nameOf(g.winner)} wins!`);
