@@ -31,3 +31,4 @@
 .cg-club input[type=checkbox] { width: 18px; height: 18px; vertical-align: middle; }
 .cg-club ol, .cg-club ul { list-style: none; margin-top: .75rem; }
 .cg-club li { padding: 10px 0; border-top: 1px solid #ccd0d1; }
+.cg-club select { font: inherit; font-weight: 700; padding: 8px 12px; border: 1px solid #bac1c7; border-radius: 10px; background: white; color: inherit; }

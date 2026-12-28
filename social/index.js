@@ -1,3 +1,4 @@
+import { badgeView } from './achievements.js';
 import { dailyView } from './daily.js';
 import { rivalsView } from './rivals.js';
 import { journal, match } from './history.js';
@@ -64,6 +65,7 @@ export function install(api) {
   pages.set('Players', playerView);
   pages.set('Rivals', rivalsView);
   pages.set('Daily', dailyView);
+  pages.set('Badges', badgeView);
   let selected = 'History';
   const club = {
     api, log, render, pages, dialog,
