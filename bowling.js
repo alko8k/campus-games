@@ -19,6 +19,8 @@ export function create(table) {
   let cheer = false, push = 0, last = 0, fling = [], phase = 'aim', since = 0, ball = null, shown = [...g.standing], down = [], plan = 0, side = 0;
 
   function turn(now) {
+    surface = lanes[g.frame % lanes.length];
+    for (const [material, key] of boards) material.color.set(surface[key]);
     guides = [];
     phase = 'aim'; since = now; ball = null; down = [];
     side = g.turn; shown = [...g.standing];
@@ -29,7 +31,7 @@ export function create(table) {
   }
 
   let guides = [];
-  const curve = () => isCpu(side) ? 0 : hook(hands[side][1]);
+  const curve = () => isCpu(side) ? 0 : hook(hands[side][1]) * surface.grip;
   const aimX = () => clamp(hands[side][0] * 2);
 
   function throwBall(s, power, travel, now, x0 = aimX()) {
@@ -62,7 +64,19 @@ export function create(table) {
   const scene = newScene({ focus: [0, 0, -2], reach: 4.6 }), cam = camera(29, [1.4, 2.4, 5.3], [0, 0.8, -2.4]);
   bay(scene, { deck: false, sea: -0.6, firs: [[-5.4, -9, 0.8], [-8, -11, 1.1], [-3.6, -13, 0.7], [5, -9.5, 0.85], [8, -11, 0.75], [3.4, -14, 0.65]] });
   const place = (part, px, py, pz) => { const o = model('bowling', part); o.position.set(px, py, pz); scene.add(o); return o; };
-  place('Lane', 0, 0, 0);
+  const lanes = [
+    { name: 'Maple', grip: 1, hue: '#f0c682', stripe: '#e2ae68' },
+    { name: 'Ice • gentle spin', grip: 0.58, hue: '#b5edff', stripe: '#96d2e7' },
+    { name: 'Ruby • strong spin', grip: 1.36, hue: '#e79995', stripe: '#ce7375' },
+  ];
+  const lane = place('Lane', 0, 0, 0);
+  const boards = [];
+  lane.traverse(o => {
+    if (!o.isMesh || !['Maple', 'Maple2'].includes(o.material.name)) return;
+    o.material = o.material.clone();
+    boards.push([o.material, o.material.name === 'Maple' ? 'hue' : 'stripe']);
+  });
+  let surface = lanes[0];
   place('Canopy', 0, 0, -(END + 1.3));
   place('Return', -1.75, 0, -0.5);
   const people = [0, 1].map(person);
@@ -218,6 +232,7 @@ export function create(table) {
       render(scene, [cam], now);
 
       scoreboard(x, [score(g, 0), score(g, 1)], [nameOf(0), nameOf(1)], g.frame >= FRAMES && (g.winner === null || g.tie[0].length) ? 'Tie' : `${Math.min(g.frame + 1, FRAMES)}/${FRAMES}`);
+      text(x, surface.name, 1250, 160, 30, '#fff');
       text(x, `${nameOf(side)}'s turn`, 300, 160, 34, COLORS[side]);
     },
   };
