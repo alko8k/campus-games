@@ -43,7 +43,7 @@ function slip(p, now) {
 // Returns 'slip' when the prompt has gone unanswered too long.
 export const late = (g, s, now) => (g.winner === null && now > g.p[s].due ? slip(g.p[s], now) : null);
 
-// dir null (touch or computer) is always right. Returns 'climb', 'boost', 'slip', or null if ignored.
+// dir null is always right. Returns 'climb', 'boost', 'slip', or null if ignored.
 export function flick(g, s, dir, now) {
   const p = g.p[s];
   if (g.winner !== null || now < p.until) return null;

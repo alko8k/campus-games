@@ -187,7 +187,8 @@ export function create(table) {
       for (const s of [0, 1]) cue(s);
       table.call('Climb!');
     },
-    swing(s, power, travel, now) { move(s, readDir(travel), now); },
+    // Touch and mouse have no travel, so where they point is the direction.
+    swing(s, power, travel, now) { move(s, readDir(travel ?? [hands[s][0], hands[s][1], 0]), now); },
     update(now) {
       clock = now;
       for (const s of [0, 1]) {

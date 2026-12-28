@@ -15,7 +15,8 @@ export function attack(g, s, v, now) {
 // A guard works when the blade lies across the path of the swing. The players face each other, so left and right swap.
 export function blocks(v, blade) {
   const travel = Math.hypot(v[0], v[1]), length = Math.hypot(blade[0], blade[1]);
-  if (travel < 0.2 || length < 0.35) return false;
+  if (length < 0.35) return false;
+  if (travel < 0.2) return true; // a straight poke has no path to lie across, so any raised blade turns it
   return Math.abs(-v[0] * blade[1] - v[1] * blade[0]) / (travel * length) > 0.82;
 }
 

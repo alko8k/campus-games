@@ -16,6 +16,7 @@ const WORDS = { perfect: 'Perfect', good: 'Good', off: 'Off beat' };
 export function create(table) {
   const { isCpu, nameOf, hands, say } = table, g = newRace();
   const paddled = [-9, -9], splashed = [-9, -9], rated = [null, null], said = [null, null], plan = [null, null];
+  const skill = 0.1 + Math.random() * 0.14; // the computer's timing spread: some crews are tidier than others
   let drummed = 0;
 
   function paddle(s, now, lag) {
@@ -33,7 +34,7 @@ export function create(table) {
   function computer(s, now) {
     if (plan[s] === null) {
       const beat = g.beats.find((t, i) => i > g.boats[s].used && t > now + 0.15);
-      if (beat) plan[s] = beat + (Math.random() + Math.random() - 1) * 0.21;
+      if (beat) plan[s] = beat + (Math.random() + Math.random() - 1) * skill;
     }
     const due = plan[s] !== null && now >= plan[s];
     const wait = plan[s] === null ? 1 : Math.max(0, 1 - (plan[s] - now) * 3);

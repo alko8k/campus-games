@@ -30,10 +30,14 @@ assert(Math.abs(g.elapsed - elapsed - 0.1) < 1e-9, 'paused time does not count')
 assert.equal(stroke(g, 0, 101, 0), 'perfect');
 assert(interval(0) === 0.95 && interval(36) === 0.52 && interval(18) < 0.95);
 
+// Shaking the phone is off beat, stroke after stroke.
+g = race();
+for (let t = 10.6; t < 20; t += 0.26) { assert.notEqual(stroke(g, 0, t), 'perfect'); tick(g, t); }
+
 // Off beat and skipped beats drag the boat.
 const drag = race(); drag.boats[0].v = 2;
 stroke(drag, 0, 10.7, 0);
-assert.equal(drag.boats[0].v, 1);
+assert.equal(drag.boats[0].v, 1.5);
 const skip = race(), coast = race();
 for (const q of [skip, coast]) { q.boats[0].v = 2; }
 coast.boats[0].used = 0;

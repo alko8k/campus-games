@@ -11,6 +11,7 @@ const clamp = (v) => Math.max(-1, Math.min(1, v));
 const unit = (v) => Math.max(0, Math.min(1, v));
 const ease = (v) => v * v * (3 - 2 * v);
 const mix = (a, b, k) => a + (b - a) * k;
+const PATIENCE = 12; // seconds to bowl before the ball rolls off by itself
 const RELEASE = 0.34; // seconds of back swing and forward swing before the ball is on the lane
 
 export function create(table) {
@@ -22,8 +23,8 @@ export function create(table) {
     phase = 'aim'; since = now; ball = null; down = [];
     side = g.turn; shown = [...g.standing];
     const first = PINS.find((_, i) => shown[i]);
-    plan = first.x + (Math.random() - Math.random()) * 0.25;
-    say(side, 'Your turn', 'Aim true, flick hard');
+    plan = first.x + (Math.random() - Math.random()) * 0.36;
+    say(side, 'Your turn', `You have ${PATIENCE} seconds`);
     say(1 - side, 'Wait', `${nameOf(side)}'s turn`);
   }
 
@@ -157,7 +158,8 @@ export function create(table) {
       if (phase === 'aim' && isCpu(side)) {
         table.aim(side, [plan / 2, 0.7, 0.7]);
         if (now - since > 1.2) throwBall(side, 0.55 + Math.random() * 0.4, null, now, clamp(plan));
-      } else if (phase === 'roll' && now - ball.t0 >= ball.T) land(now);
+      } else if (phase === 'aim' && now - since > PATIENCE) throwBall(side, 0, null, now);
+      else if (phase === 'roll' && now - ball.t0 >= ball.T) land(now);
       else if (phase === 'settle' && now - since > 1.1) {
         if (g.winner === null) {
           const tieStarts = g.frame === FRAMES && g.turn === 0 && !g.tie[0].length;

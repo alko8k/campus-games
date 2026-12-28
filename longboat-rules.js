@@ -31,9 +31,9 @@ export function stroke(g, side, now, lag = LAG) {
   if (k <= b.used) return null;
   b.used = k;
   const off = Math.abs(t - g.beats[k]);
-  if (off > GOOD + 1e-9) { b.streak = 0; b.v *= 0.5; return 'off'; }
+  if (off > GOOD + 1e-9) { b.streak = 0; b.v *= 0.75; return 'off'; }
   const perfect = off <= PERFECT + 1e-9;
-  b.v += (perfect ? 1.6 : 1.2) * (1 + 0.05 * Math.min(b.streak++, 8));
+  b.v += (perfect ? 1.6 : 1.4) * (1 + 0.05 * Math.min(b.streak++, 8));
   return perfect ? 'perfect' : 'good';
 }
 

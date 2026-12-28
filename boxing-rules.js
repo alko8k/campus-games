@@ -2,6 +2,7 @@
 export const LAND = 0.22, RECOVER = 0.4, MISSED = 1.1, COUNTER = 1.5, ROUND = 25, HEALTH = 100, DAMAGE = 12;
 export const LEAN_MAX = 0.6, LEAN_REST = 0.3, WOBBLE = 1, BREAK = 2.5;
 export const GUARD_WEAR = 0.25, GUARD_REST = 3;
+export const RUSH = 0.25; // a punch thrown this soon after the last one recovers does half damage
 
 export const target = (travel) => (!travel ? 0 : travel[0] < -0.5 ? -1 : travel[0] > 0.5 ? 1 : 0);
 
@@ -14,14 +15,14 @@ export function newGame() {
 export function startRound(g, now) {
   Object.assign(g, {
     health: [HEALTH, HEALTH], ends: now + ROUND, sudden: false, nextAt: null,
-    punch: [null, null], freeAt: [now, now], lean: [0, 0], leanSince: [null, null], wobbleUntil: [now, now], guard: [false, false],
+    punch: [null, null], freeAt: [now - RUSH, now - RUSH], lean: [0, 0], leanSince: [null, null], wobbleUntil: [now, now], guard: [false, false],
     open: [now, now], restUntil: [now, now], blocks: [0, 0], blockedAt: [now, now],
   });
 }
 
 export function punch(g, s, travel, now) {
   if (g.winner !== null || g.nextAt !== null || g.punch[s] || now < g.freeAt[s]) return false;
-  g.punch[s] = { dir: target(travel), at: now };
+  g.punch[s] = { dir: target(travel), at: now, rushed: now < g.freeAt[s] + RUSH - 1e-9 };
   return true;
 }
 
@@ -56,21 +57,23 @@ export function tick(g, hands, now) {
   }
   for (const s of [0, 1]) posture(g, s, hands[s], now);
   const events = [];
-  const landing = [0, 1].filter((s) => g.punch[s] && now >= g.punch[s].at + LAND).sort((a, b) => g.punch[a].at - g.punch[b].at);
+  const landing = [0, 1].filter((s) => g.punch[s] && now >= g.punch[s].at + LAND)
+    .sort((a, b) => g.punch[a].at - g.punch[b].at || (g.round % 2 ? b - a : a - b)); // dead level: sides take turns by round
   for (const s of landing) {
-    const d = 1 - s, { dir } = g.punch[s], power = strength(dir, g.lean[d], g.guard[d]);
+    const d = 1 - s, { dir, rushed } = g.punch[s], power = strength(dir, g.lean[d], g.guard[d]);
     g.punch[s] = null;
     g.freeAt[s] = now + (power ? RECOVER : MISSED);
     if (!power) { g.open[s] = g.freeAt[s]; events.push({ type: 'miss', by: s, dir }); continue; }
     const counter = now < g.open[d];
-    let damage = DAMAGE * power * (counter ? COUNTER : 1);
+    let damage = DAMAGE * power;
     if (power < 1) { // a guard wears out under repeated hits
       if (now - g.blockedAt[d] > GUARD_REST) g.blocks[d] = 0;
-      damage = DAMAGE * Math.min(1, power + GUARD_WEAR * g.blocks[d]++) * (counter ? COUNTER : 1);
+      damage = DAMAGE * Math.min(1, power + GUARD_WEAR * g.blocks[d]++);
       g.blockedAt[d] = now;
     }
+    damage *= (counter ? COUNTER : 1) * (rushed ? 0.5 : 1);
     g.health[d] = Math.max(0, g.health[d] - damage);
-    events.push({ type: 'hit', by: s, dir, power, counter });
+    events.push({ type: 'hit', by: s, dir, power, counter, rushed });
     if (!g.health[d] || g.sudden) return [...events, ...endRound(g, s, now)];
   }
   if (!g.sudden && now >= g.ends) {
