@@ -190,7 +190,7 @@ export function create(table) {
         table.aim(side, [plan / 2, 0.7, 0.7]);
         if (now - since > 1.2) throwBall(side, 0.55 + Math.random() * 0.4, null, now, clamp(plan));
       } else if (phase === 'roll' && now - ball.t0 >= ball.T) land(now);
-      else if (phase === 'settle' && now - since > 1.1) {
+      else if (phase === 'settle' && now - since > (down.length === 10 ? 2.2 : 1.1)) {
         if (g.winner === null) {
           const tieStarts = g.frame === FRAMES && g.turn === 0 && !g.tie[0].length;
           turn(now);
@@ -206,6 +206,7 @@ export function create(table) {
     draw(x, now) {
       const dt = Math.min(0.1, Math.max(0, now - last));
       last = now;
+      if (phase === 'settle' && down.length === 10) now = since + (now - since) * 0.5;
       const t = ball ? now - ball.t0 : 0, q = ball ? Math.max(0, (t - RELEASE) / (ball.T - RELEASE)) : 0;
       const held = bowler(now);
       waiting(now);
