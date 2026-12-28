@@ -20,7 +20,8 @@ and one test, `<id>-test.mjs`, run with `node <id>-test.mjs`, using `node:assert
   game with a clock only needs to start it the first time.
 - `swing(side, power, travel, now, lag)`: a flick. `power` is 0 to 1. `travel` is a unit vector [right, up, forward]
   for the direction the phone's top moved, or **null** (touch, mouse and computer players), so pick a sensible default.
-  `lag` is undefined for phones (assume about 0.08 s of delay) and 0 otherwise.
+  `lag` is how many seconds ago the flick happened, measured for each phone (about 0.08), and 0 for a pointer or the computer.
+  Online, `delay` is added to both.
 - `update(now)`: every frame. Also run the computer player here, for any `side` where `table.isCpu(side)` is true. It can
   change mid-game. It should be beatable but not a pushover.
 - `result()`: null while playing, then `{ winner: 0 or 1, text: 'short score line' }`. Never a tie: play on or break it.
@@ -37,6 +38,9 @@ and one test, `<id>-test.mjs`, run with `node <id>-test.mjs`, using `node:assert
 - `random()`: use this, not `Math.random`, for anything that changes the result. `Math.random` is fine for looks and the computer.
 - `delay`: online, how many seconds late a rival's input can arrive. Wait this much longer before you call a swing missed.
 - `isCpu(side)`, `nameOf(side)`.
+- `touch(side)`: true if that player swipes on their phone's screen instead of moving it. A swipe has a `travel` with no forward part,
+  and a tap has none.
+- `difficulty`: how good the computer player should be: 0.7, 1 or 1.3. Always 1 online.
 - `call(text)`: big announcement across the upper middle of the screen, at about y = 215 to 300, for 1.3 seconds.
 - `say(side, big, small, buzz)`: text on that player's phone. `big` is at most about 14 characters. Send on events only,
   never every frame.

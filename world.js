@@ -1,11 +1,24 @@
 // The 3D stage: loads the Blender models, lights scenes, and draws them behind the flat canvas used for scores and text.
 import * as THREE from './vendor/three.js';
+import { clothes } from './play/clothes.js';
 export { THREE };
 
 const FILES = ['person', 'bay', 'pong', 'hoops', 'longboat', 'bowling', 'geese', 'wall', 'boxing', 'sword', 'arm'];
 const SKIN = ['#f0c39c', '#c68a60'], HAIR = ['#6b3f23', '#2a1f1b'], SHIRT = ['#ffc53d', '#ff6f59'];
-const models = {};
-let renderer, canvas, skyLight, ripples, lastSun;
+const SKINS = ['#ffe0cc', '#f8b789', '#da945f', '#b97851', '#824628', '#563329'], HAIRS = ['#201c29', '#713823', '#f2bc62', '#be426b', '#137f80']; // the wardrobe's, after Default
+const models = {}, looks = [{}, {}];
+let renderer, canvas, skyLight, ripples, lastSun, economy = false;
+
+// For slow laptops: no shadows, and no more pixels than the screen needs.
+export function quality(low) { economy = low; }
+
+// Sets what a player wears, as made by outfit() in play/wardrobe.js. A person made after this wears it.
+export function dress(side, look) {
+  if (JSON.stringify(looks[side]) === JSON.stringify(look)) return;
+  looks[side] = look;
+  if (menu) { menu.scene.remove(menu.people[side].root); menu.people[side] = friend(menu.scene, side); }
+}
+const skinOf = side => SKINS[looks[side].skin - 1] ?? SKIN[side];
 
 // Surfaces for materials, found by the name they were given in Blender: [names, pattern, metres per tile, bumpiness, roughness].
 const SURFACES = [
@@ -213,13 +226,16 @@ export function bay(scene, { deck = true, sea = -1.2, turn = 0, around = false, 
 // A player. They face +Z; turn with root.rotation.y. Move head, body, left, right, footL and footR freely each frame.
 export function person(side) {
   const root = model('person');
-  paint(root, 'Skin', SKIN[side]); paint(root, 'Hair', HAIR[side]); paint(root, 'Shirt', SHIRT[side]);
+  const look = looks[side], curls = look.hair ? look.hair === 2 : side === 1;
+  paint(root, 'Skin', skinOf(side)); paint(root, 'Hair', HAIRS[look.color - 1] ?? HAIR[side]); paint(root, 'Shirt', SHIRT[side]);
   const part = n => root.getObjectByName(n);
-  part(side ? 'HairA' : 'HairB').visible = false;
-  part(side ? 'HairB' : 'HairA').name = 'Hair';
+  part(curls ? 'HairA' : 'HairB').visible = false;
+  part(curls ? 'HairB' : 'HairA').name = 'Hair';
+  part('Hair').visible = look.hair !== 3;
   const head = part('Head');
   for (const n of ['Smile', 'Ouch', 'Hair']) head.attach(part(n)); // so the face and hair turn with the head
   const p = { root, head, body: part('Body'), left: part('HandL'), right: part('HandR'), footL: part('FootL'), footR: part('FootR') };
+  clothes(p, look, SHIRT[side]);
   const rest = Object.fromEntries(Object.entries(p).map(([k, o]) => [k, o.position.clone()]));
   // Back to a standing pose with a little breathing. Call it first each frame, then change what you need.
   p.stand = now => {
@@ -240,7 +256,7 @@ export function person(side) {
 function arm(root, side, shoulder, out, hand) {
   const upper = model('arm', 'Upper'), fore = model('arm', 'Fore'), from = new THREE.Vector3(...shoulder), pole = new THREE.Vector3(...out);
   const wrist = new THREE.Vector3(), elbow = new THREE.Vector3(), along = new THREE.Vector3();
-  for (const o of [upper, fore]) { paint(o, 'Shirt', SHIRT[side]); paint(o, 'Skin', SKIN[side]); root.add(o); }
+  for (const o of [upper, fore]) { paint(o, 'Shirt', SHIRT[side]); paint(o, 'Skin', skinOf(side)); root.add(o); }
   const limb = (o, a, b) => {
     o.position.copy(a);
     o.scale.y = along.subVectors(b, a).length() || 0.01;
@@ -264,7 +280,7 @@ export function eyes(side, own, fov = 62) {
   const root = new THREE.Group(), cam = camera(fov, [0, 1.5, 0.1], [0, 1.5, -1]);
   cam.rotation.set(0, Math.PI, 0, 'YXZ');
   cam.userData.side = side;
-  const reach = new THREE.Group(), hand = paint(paint(model('person', 'HandR'), 'Skin', SKIN[side]), 'Shirt', SHIRT[side]);
+  const reach = new THREE.Group(), hand = paint(paint(model('person', 'HandR'), 'Skin', skinOf(side)), 'Shirt', SHIRT[side]);
   reach.userData.only = side;
   if (own) own.root.userData.only = 1 - side;
   reach.add(hand);
@@ -290,12 +306,12 @@ export function camera(fov, from, to) {
 // Draws a scene through one camera, or two side by side for split screen. An object whose userData.only is 0 or 1
 // shows up in just that player's view.
 export function render(scene, cameras, now) {
-  const dpr = Math.min(2, devicePixelRatio), w = canvas.clientWidth, h = canvas.clientHeight;
+  const dpr = Math.min(economy ? 1 : 2, devicePixelRatio), w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) { renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); }
   ripples.offset.set(now * 0.02, now * 0.013);
   const each = w / cameras.length, only = [];
-  scene.traverse(o => { o.userData.pose?.(); if (o.userData.only !== undefined) only.push(o); });
+  scene.traverse(o => { o.userData.pose?.(); if (o.isDirectionalLight) o.castShadow = !economy; if (o.userData.only !== undefined) only.push(o); });
   renderer.setScissorTest(cameras.length > 1);
   cameras.forEach((c, i) => {
     c.userData.half = cameras.length > 1 ? i : undefined;
@@ -330,18 +346,30 @@ export function toStage(at, cam) {
     h / 2 / Math.tan(cam.fov * Math.PI / 360) / depth / scale];
 }
 
-// Behind the menu: two friends waving on the dock.
+// Behind the menu: two friends waving on the dock. live holds the direction each phone points, or null
+// for a wave, and front is the player on the right, where nothing covers them.
 let menu;
-export function drawMenu(now) {
+function friend(scene, s) {
+  const p = person(s);
+  scene.add(p.root);
+  return p;
+}
+export function drawMenu(now, live = [], front = 1) {
   if (!menu) {
-    const scene = newScene({ reach: 4 }), people = [person(0), person(1)];
+    const scene = newScene({ reach: 4 });
     bay(scene);
-    people.forEach((p, s) => { p.root.position.set(s ? 2.25 : -2.25, 0, 0.4); p.root.rotation.y = s ? -0.35 : 0.35; scene.add(p.root); });
-    menu = { scene, people, cam: camera(34, [0, 1.5, 6.2], [0, 1.05, 0]) };
+    menu = { scene, people: [0, 1].map(s => friend(scene, s)), cam: camera(34, [0, 1.5, 6.2], [0, 1.05, 0]) };
   }
   menu.people.forEach((p, s) => {
     p.stand(now);
+    p.root.position.set(s === front ? 2.25 : -2.25, 0, 0.4);
+    p.root.rotation.y = s === front ? -0.35 : 0.35;
     const hand = s ? p.left : p.right, sway = Math.sin(now * 5 + s);
+    if (live[s]) {
+      const [x, y, z] = live[s];
+      hand.position.set((s ? 0.34 : -0.34) - x * 0.27, 0.93 + y * 0.38, z * 0.38);
+      return point(hand, live[s]);
+    }
     hand.position.y += 0.62; hand.position.x += s ? 0.08 : -0.08; hand.rotation.z = sway * 0.35;
   });
   render(menu.scene, [menu.cam], now);

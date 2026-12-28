@@ -5,7 +5,7 @@ export const W = 1600, H = 900;
 export const COLORS = ['#ffc53d', '#ff6f59'], INK = '#10243e';
 const FONT = 'Rubik, system-ui, sans-serif'; // style.css loads it
 
-export function drawStage(canvas, now, shake, game) {
+export function drawStage(canvas, now, shake, game, ...menu) {
   const dpr = Math.min(2, devicePixelRatio), w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
   if (!w || !h) return;
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
@@ -17,7 +17,7 @@ export function drawStage(canvas, now, shake, game) {
   canvas.parentElement.style.translate = shake ? `${Math.sin(now * 90) * shake * 7}px 0` : '';
   const view = { L: -ox / scale - 10, R: W + ox / scale + 10, T: -oy / scale, B: H + oy / scale };
   if (game) game.draw(x, now, view);
-  else drawMenu(now);
+  else drawMenu(now, ...menu);
 }
 
 // Calls paint(side, itsView) for each player on this screen, with x = 0 at the middle of their part of it.
