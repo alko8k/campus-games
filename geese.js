@@ -1,6 +1,6 @@
 import { newGame, step, flick, total, distance, ROUND, RECHARGE, REACH } from './geese-rules.js';
 import { split, scoreboard, text, INK, COLORS } from './draw.js';
-import { THREE, newScene, bay, person, model, point, camera, render, toStage } from './world.js';
+import { THREE, newScene, bay, person, eyes, model, point, render, toStage } from './world.js';
 
 export const TITLE = 'Goose chase';
 export const HOW = 'Tilt to dodge the geese. Flick to shoo them away.';
@@ -10,7 +10,7 @@ const POOL = { goose: 16, coffee: 12, puddle: 10 }; // per side, more than are e
 const TILT = 0.45; // hand lean that reaches the edge of the path
 
 export function create(table) {
-  const { hands, isCpu, nameOf, say } = table, g = newGame((Math.random() * 1e9) | 0);
+  const { hands, isCpu, nameOf, say, views } = table, g = newGame((Math.random() * 1e9) | 0);
   const waved = [-9, -9], hitAt = [-9, -9], plan = [new Map(), new Map()];
   let start = null;
 
@@ -36,7 +36,7 @@ export function create(table) {
     if (seen.some(o => o.type === 'goose' && o.at - g.t < 0.5 && Math.abs(o.x - p.x) < REACH.x && notes.get(o.i) > 0.55)) swing(side, 0.5, null, now);
   }
 
-  // One campus path, shared: both jog the same course. Only the runner and the things on the path differ per half.
+  // One campus path, shared: both jog the same course. The things on the path differ per view, and each sees the other runner on the grass.
   const scene = newScene({ focus: [0, 0, -7], reach: 11 });
   bay(scene, { deck: false, sea: -0.6, firs: [] });
   const lawn = new THREE.Mesh(new THREE.PlaneGeometry(300, 90), new THREE.MeshStandardMaterial({ color: '#5f9e5a', roughness: 1 }));
@@ -53,20 +53,29 @@ export function create(table) {
   }
   for (let k = 0; k < 10; k++) scroll(model('geese', 'Tile'), 0, k * 10, 100).traverse(o => { o.castShadow = false; });
   for (let k = 0; k < 24; k++) for (const d of [-1, 1]) {
-    const far = k % 2, f = scroll(model('bay', 'Fir'), d * (3.7 + far * 3 + (k * 7 % 5) * 0.25), k * 4 + (d > 0 ? 2 : 0), 96, k * d);
+    const far = k % 2, f = scroll(model('bay', 'Fir'), d * (4.4 + far * 3 + (k * 7 % 5) * 0.25), k * 4 + (d > 0 ? 2 : 0), 96, k * d);
     f.scale.setScalar(0.75 + (k * 3 % 4) * 0.13 + far * 0.35);
   }
   for (let k = 0; k < 6; k++) {
-    scroll(model('geese', 'Lamp'), k % 2 ? 2.15 : -2.15, k * 16 + 7, 96);
+    scroll(model('geese', 'Lamp'), k % 2 ? 3.1 : -3.1, k * 16 + 7, 96);
     const d = k % 3 ? 1 : -1;
-    scroll(model('geese', 'Bench'), d * 2.75, k * 16 + 14, 96, -d * Math.PI / 2);
+    scroll(model('geese', 'Bench'), d * 3.5, k * 16 + 14, 96, -d * Math.PI / 2);
   }
 
-  const sides = [0, 1].map(side => {
-    const only = new THREE.Group(), me = person(side), book = model('geese', 'Book');
-    only.userData.only = side;
-    me.right.add(book);
+  const others = [0, 1].map(side => {
+    const only = new THREE.Group(), me = person(side);
+    only.userData.only = 1 - side; // a runner is only ever seen by the rival
+    me.right.add(model('geese', 'Book'));
     only.add(me.root);
+    scene.add(only);
+    return me;
+  });
+  const own = views.map(side => {
+    const only = new THREE.Group(), e = eyes(side, null, views.length > 1 ? 72 : 62), book = model('geese', 'Book');
+    only.userData.only = side;
+    book.scale.setScalar(0.46);
+    e.hand.add(book);
+    e.root.rotation.y = Math.PI;
     const pool = {};
     for (const [type, part] of [['goose', 'Goose'], ['coffee', 'Coffee'], ['puddle', 'Puddle']]) {
       pool[type] = Array.from({ length: POOL[type] }, () => {
@@ -77,18 +86,21 @@ export function create(table) {
         return o;
       });
     }
-    scene.add(only);
-    return { me, pool, cam: camera(55, [0, 2.7, 4.3], [0, 0.7, -10]) };
+    scene.add(only, e.root);
+    return { side, e, pool };
   });
 
+  // Where one runner is in their stride, flick and stumble.
+  function stride(side) {
+    const p = g.players[side], t = g.t, hurt = t - hitAt[side];
+    return { p, t, hurt, tilt: Math.max(-0.6, Math.min(0.6, hands[side][0])), step: t * (t < p.slow ? 7 : 13) + side * 2,
+      wave: Math.sin(Math.min(1, Math.max(0, (t - waved[side]) / 0.35)) * Math.PI), hop: hurt < 0.45 ? Math.sin(hurt / 0.45 * Math.PI) * 0.45 : 0 };
+  }
+
   function runner(side, now) {
-    const { me, cam } = sides[side], p = g.players[side], t = g.t, [r, u, f] = hands[side];
-    const tilt = Math.max(-0.6, Math.min(0.6, r)), hurt = t - hitAt[side];
-    const step = t * (t < p.slow ? 7 : 13) + side * 2, swayed = Math.sin(step);
-    const wave = Math.sin(Math.min(1, Math.max(0, (t - waved[side]) / 0.35)) * Math.PI);
-    const hop = hurt < 0.45 ? Math.sin(hurt / 0.45 * Math.PI) * 0.45 : 0;
+    const me = others[side], { p, t, hurt, tilt, step, wave, hop } = stride(side), [r, u, f] = hands[side], swayed = Math.sin(step);
     me.stand(now);
-    me.root.position.set(p.x * X, Math.abs(Math.cos(step)) * 0.09 + hop, 0);
+    me.root.position.set((side ? 2.2 : -2.2) + p.x * 0.35, Math.abs(Math.cos(step)) * 0.09 + hop, -5.5);
     me.root.rotation.set(0, Math.PI, tilt * 0.45); // facing away, leaning into the turn
     me.root.visible = !(t < p.safe && Math.floor(now * 12) % 3 === 0);
     me.body.rotation.x = 0.14;
@@ -106,11 +118,21 @@ export function create(table) {
     const look = hurt < 1.1 ? Math.min(1, hurt * 7, (1.1 - hurt) * 5) : 0;
     me.head.rotation.y += look * 2.7;
     me.face(look ? 'ouch' : 'smile');
-    cam.position.set(p.x * X * 0.45, 2.7 + (hurt < 0.4 ? Math.sin(hurt * 60) * (0.4 - hurt) * 0.25 : 0), 4.3);
   }
 
-  function course(side, now) {
-    const { pool } = sides[side], p = g.players[side], t = g.t, run = distance(t), used = { goose: 0, coffee: 0, puddle: 0 };
+  function view({ side, e }) {
+    const { p, hurt, tilt, step, wave, hop } = stride(side), [r, u, f] = hands[side];
+    const jolt = hurt < 0.4 ? Math.sin(hurt * 60) * (0.4 - hurt) * 0.25 : 0;
+    e.root.position.set(p.x * X, Math.abs(Math.cos(step)) * 0.04 + hop * 0.6, 0);
+    e.cam.position.set(Math.sin(step) * 0.02, 1.65 + jolt, 0);
+    e.cam.rotation.x = -0.22 - jolt;
+    e.cam.rotation.z = -tilt * 0.12;
+    e.hold([-0.34 + wave * 0.3, 1.12 + wave * 0.28 + Math.sin(step) * 0.025, 0.62 + wave * 0.2], [r * 1.5, u + 0.1, f * 0.6]);
+    e.hand.rotateZ(Math.sin(wave * 6) * 1.2);
+  }
+
+  function course({ side, pool }, now) {
+    const p = g.players[side], t = g.t, run = distance(t), used = { goose: 0, coffee: 0, puddle: 0 };
     g.items.forEach((item, i) => {
       const ahead = distance(item.at) - run, gone = p.gone.get(i), shooed = gone?.how === 'shoo' ? t - gone.t : null;
       if (gone && gone.how !== 'shoo' && gone.how !== 'puddle') return;
@@ -147,22 +169,33 @@ export function create(table) {
     x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 4; x.stroke();
   }
 
-  // The flat layer of one half: labels pinned to the 3D world, hearts and the recharge bar.
+  // The flat layer of one view: labels pinned to the 3D world, hearts and the recharge bar.
   function labels(x, side, now) {
-    const p = g.players[side], t = g.t, run = distance(t);
-    const pin = (words, at, size) => { const [px, py] = toStage(at, sides[side].cam, side); text(x, words, px - (side ? 1200 : 400), py, size, INK); };
+    const p = g.players[side], t = g.t, run = distance(t), i = views.indexOf(side), alone = views.length === 1;
+    const pin = (words, at, size) => {
+      const [px, py] = toStage(at, own[i].e.cam), cx = px - (alone ? 800 : 400 + i * 800);
+      x.strokeStyle = INK; x.lineWidth = 10; x.lineJoin = 'round';
+      text(x, '', 0, 0, size); // sets the font for the outline
+      x.strokeText(words, cx, py);
+      text(x, words, cx, py, size);
+    };
     g.items.forEach((o, i) => {
       const soon = o.at - t, ahead = distance(o.at) - run;
       if (p.gone.has(i) || soon <= 0) return;
-      if (o.type === 'goose' && soon < 1.4 && (now * 2 + i) % 2 < 1.2) pin('Honk!', [o.x * X + 0.35, 1.55, -ahead], 46);
-      if (o.type === 'coffee' && soon < 2 && ahead > 2) pin('+1', [o.x * X, 1.05, -ahead], 40);
+      if (o.type === 'goose' && soon < 1.4 && ahead > 1.5 && (now * 2 + i) % 2 < 1.2) pin('Honk!', [o.x * X, 1.75, -ahead], 46);
+      if (o.type === 'coffee' && soon < 2 && ahead > 2) pin('+1', [o.x * X, 1.15, -ahead], 40);
     });
-    if (t < p.slow) pin('Splash! Slow feet', [p.x * X, 2.15, 0], 34);
-    for (let i = 0; i < 3; i++) heart(x, (i - 1) * 62, 166, i < p.hearts);
+    if (t < p.slow) pin('Splash! Slow feet', [p.x * X, 0.4, -2.6], 40);
+    const size = alone ? 1.4 : 1;
+    x.save(); x.translate(0, alone ? 180 : 166); x.scale(size, size);
+    for (let i = 0; i < 3; i++) heart(x, (i - 1) * 62, 0, i < p.hearts);
+    x.restore();
     const full = Math.min(1, 1 - (p.ready - t) / RECHARGE);
-    x.fillStyle = INK; x.beginPath(); x.roundRect(-160, 848, 320, 46, 23); x.fill();
-    x.fillStyle = full < 1 ? '#6d7f99' : COLORS[side]; x.beginPath(); x.roundRect(-154, 854, 34 + 274 * full, 34, 17); x.fill();
-    text(x, full < 1 ? 'Recharging' : 'Flick to shoo', 0, 872, 26, full < 1 ? '#fff' : INK);
+    x.save(); x.translate(0, alone ? 850 : 871); x.scale(size, size);
+    x.fillStyle = INK; x.beginPath(); x.roundRect(-160, -23, 320, 46, 23); x.fill();
+    x.fillStyle = full < 1 ? '#6d7f99' : COLORS[side]; x.beginPath(); x.roundRect(-154, -17, 34 + 274 * full, 34, 17); x.fill();
+    text(x, full < 1 ? 'Recharging' : 'Flick to shoo', 0, 1, 26, full < 1 ? '#fff' : INK);
+    x.restore();
   }
 
   return {
@@ -189,12 +222,13 @@ export function create(table) {
       const [w, l] = [g.players[g.winner], g.players[1 - g.winner]];
       return { winner: g.winner, text: l.hearts ? `${total(w)} to ${total(l)}, hearts count 3` : `${nameOf(1 - g.winner)} ran out of hearts` };
     },
-    draw(x, now, view) {
+    draw(x, now, edges) {
       const run = distance(g.t);
       for (const { o, at, length } of scrolling) o.position.z = (at + run) % length - length + 12;
-      for (const s of [0, 1]) { runner(s, now); course(s, now); }
-      render(scene, sides.map(s => s.cam), now);
-      split(x, view, side => labels(x, side, now));
+      for (const s of [0, 1]) runner(s, now);
+      for (const o of own) { view(o); course(o, now); }
+      render(scene, own.map(o => o.e.cam), now);
+      split(x, edges, side => labels(x, side, now), views);
       scoreboard(x, g.players.map(p => p.points), [nameOf(0), nameOf(1)], g.t < ROUND ? Math.ceil(ROUND - g.t) : 'Tie');
     },
   };
