@@ -1,6 +1,6 @@
 # Clubhouse
 
-The screen calls `install(api)` from `social/index.js` once after creating the lobby. This folder can merge before the shared integration PR. Its button appears when both land.
+The screen calls `install(api)` from `social/index.js` once after creating the lobby. The button opens a native dialog with keyboard navigation.
 
 Results stay in this tab by default. In Clubhouse → History, players may save up to 500 results (names, CPU flags, score, game, winner and time) in this browser. Turning storage off removes the saved copy and keeps the current tab active. Clearing history removes both. No external services are needed.
 
@@ -26,3 +26,7 @@ The included tests use an in-memory database and a simulated gateway. They do no
 Both students must register in Campus and play with their registered aliases. On the laptop, one player can submit the most recent non-CPU result within a day. The opponent signs in on another device and chooses See standings to approve or decline. The server keeps the two account IDs, winner, game ID, approval and submission time. The top 50 aliases and win counts are visible to other signed-in students. Standings reset Monday at 00:00 UTC. The next standings request removes old results. Deleting an account also deletes results involving that account.
 
 These are friendly, mutually reported standings. The server limits a pair to one confirmed game per UTC day and disallows self-approval. It does not simulate the match, so two collaborators can agree to an inaccurate result.
+
+### Campus tournament
+
+The optional service rotates the tournament game among the eight original titles at midnight UTC. Enter in Campus. The next four entrants form one draw. Coordinate in person, use your exact registered names, play on a signed-in laptop and report the latest result. Refresh on the opponent's device to confirm or dismiss it. The two semifinal winners meet in the final. Signed-in students can view the 20 latest champions of the day. Draws and reports expire at the next UTC midnight, with cleanup on the next tournament request. Deleting a profile also removes its draw. These friendly events rely on both players agreeing to the result.

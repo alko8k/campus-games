@@ -19,6 +19,7 @@ try {
   assert.deepEqual((await post('one','profile')).data, {alias:'Jo'});
   assert.equal((await post('two','register',{alias:'jo'})).status, 400);
   await post('two','register',{alias:'Kai'});
+  assert.equal((await post('two','forget',{signedInAs:'Jo'})).status,409);
   const result = { opponent:'Kai', winner:'Jo', kind:'pong' };
   const sent = await post('one','report',result);
   assert.deepEqual(sent.data.rankings, []);

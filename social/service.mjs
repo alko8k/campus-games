@@ -1,3 +1,4 @@
+import { brackets } from './brackets.mjs';
 import { standings } from './standings.mjs';
 // Optional campus service. Only a trusted, student-authenticating gateway may write the socket.
 import { createServer } from 'node:http';
@@ -13,6 +14,7 @@ export function createCampus(database) {
   const find = db.prepare('SELECT id, alias FROM students WHERE subject = ?');
   const actions = {
     ...standings(db),
+    ...brackets(db),
     profile: ({ player }) => ({ alias: player?.alias || null }),
     register({ player, subject, body }) {
       if (player) return { alias: player.alias };
@@ -60,6 +62,9 @@ export function createCampus(database) {
       const subject = createHash('sha256').update(student).digest('hex');
       const player = find.get(subject);
       if (!player && !['profile', 'register'].includes(action)) return send(403, { error:'Register first.' });
+      if (body.signedInAs && player?.alias !== body.signedInAs) {
+        return send(409, { error:'School account changed. Disconnect and check sign-in again.' });
+      }
       const result = actions[action]({ player, subject, body, now: Date.now() });
       send(result.error ? 400 : 200, result);
     } catch { send(500, { error: 'Could not save. Try again later.' }); }

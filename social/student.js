@@ -1,3 +1,4 @@
+import { tournaments } from './tournament.js';
 import { weekly } from './board.js';
 import { button, element } from './ui.js';
 
@@ -26,7 +27,7 @@ export function students(club) {
   const account = {
     async run(action, body, done) {
       const id = ++revision;
-      const data = await request(action, body);
+      const data = await request(action, profile?.alias ? { ...body, signedInAs:profile.alias } : body);
       if (revision !== id) return;
       if (data.error) return club.notify(data.error);
       club.notify('');
@@ -36,6 +37,7 @@ export function students(club) {
     get alias() { return profile?.alias; },
     sections: [], reset: [],
   };
+  tournaments(club, account);
   weekly(club, account);
   club.pages.set('Campus', () => {
     const section = element('section');
