@@ -32,3 +32,11 @@ for (const lean of [0, 0.6]) {
   assert.equal(g.health[1], lean ? 100 : 85);
   assert(!rules.punch(g, 0, null, 0.7));
 }
+
+{
+  const g = rules.newGame();
+  g.energy[1] = 10;
+  rules.punch(g, 0, null, 0);
+  rules.tick(g, [[0, 1, 0], [0.6, 0, 0]], 0.23);
+  assert.equal(g.energy[1], 22);
+}

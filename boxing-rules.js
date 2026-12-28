@@ -72,7 +72,7 @@ export function tick(g, hands, now) {
     const power = uppercut && !g.lean[d] ? 1.25 : strength(dir, g.lean[d], g.guard[d]);
     g.punch[s] = null;
     g.freeAt[s] = now + (power ? RECOVER : MISSED) + (uppercut ? 0.28 : 0);
-    if (!power) { g.chain[s] = 0; g.open[s] = g.freeAt[s]; events.push({ type: 'miss', by: s, dir }); continue; }
+    if (!power) { g.energy[d] = Math.min(100, g.energy[d] + 12); g.chain[s] = 0; g.open[s] = g.freeAt[s]; events.push({ type: 'miss', by: s, dir }); continue; }
     const counter = now < g.open[d];
     let damage = DAMAGE * power * (counter ? COUNTER : 1);
     if (power < 1) { // a guard wears out under repeated hits

@@ -63,7 +63,7 @@ export function create(table) {
         table.sound(e.power < 1 ? 200 : 130, 0.4, 0.15);
       } else if (e.type === 'miss') {
         say(s, 'Missed', 'You are open', 80);
-        say(d, 'Dodged!', '', 30);
+        say(d, 'Dodged!', '+12 stamina • Counter now', 30);
         table.sound(520, 0.15, 0.08);
       } else if (e.type === 'round' || e.type === 'over') {
         if (!g.health[1 - w]) downAt[1 - w] = now;
@@ -227,7 +227,7 @@ export function create(table) {
           x.strokeText(word, px, py - 100);
           text(x, word, px, py - 100, size);
         }
-        const state = now < g.wobbleUntil[half] ? 'Wobble!' : g.guard[half] ? 'Guarding' : '';
+        const state = now < g.open[foe] ? 'Counter now!' : now < g.wobbleUntil[half] ? 'Wobble!' : g.guard[half] ? 'Guarding' : '';
         if (state && g.nextAt === null) {
           x.fillStyle = INK; x.beginPath(); x.roundRect(mid - 130, 828, 260, 56, 28); x.fill();
           text(x, state, mid, 857, 32);
