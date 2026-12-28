@@ -1,7 +1,16 @@
 // The 3D stage: loads the Blender models, lights scenes, and draws them behind the flat canvas used for scores and text.
+import { decorate } from './play/environments.js';
 import { clothes } from './play/clothes.js';
 import * as THREE from './vendor/three.js';
 export { THREE };
+
+let backdrop, reacting = false;
+export function themed(kind, arena, build) {
+  backdrop = {kind, arena};
+  try { return build(); }
+  finally { backdrop = null; }
+}
+export function cheer() { reacting = true; }
 
 let economy = false;
 export function quality(low) {
@@ -91,6 +100,7 @@ export function newScene({ top = '#2f8fe4', low = '#ffeed6', sun = [5, 9, 6], fo
   for (let i = 0; i < at.count; i++) { c.lerpColors(a, b, Math.min(1, Math.max(0, at.getY(i) / 240) ** 0.4)); colors.push(c.r, c.g, c.b); }
   dome.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   scene.add(new THREE.Mesh(dome, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, toneMapped: false })));
+  if (backdrop) scene.userData.animate = decorate(scene, backdrop.kind, backdrop.arena);
   return scene;
 }
 
@@ -188,6 +198,8 @@ export function render(scene, cameras, now) {
   const dpr = Math.min(economy ? 1 : 2, devicePixelRatio), w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
   if (canvas.width !== Math.floor(w * dpr) || canvas.height !== Math.floor(h * dpr)) { renderer.setPixelRatio(dpr); renderer.setSize(w, h, false); }
+  scene.userData.animate?.(now, reacting);
+  reacting = false;
   ripples.offset.set(now * 0.02, now * 0.013);
   const each = w / cameras.length, only = [];
   scene.traverse(o => { if (o.userData.only !== undefined) only.push(o); });

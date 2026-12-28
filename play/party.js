@@ -66,7 +66,6 @@ export function party(api) {
     if (mode.value === 'cup' && !api.busy && side === chooser && pool.includes(id)) api.select(id);
   }
   function before() {
-    if (champion) { reset(); pool = [api.kind, ...pool.filter(k => k !== api.kind)].slice(0,5); }
     if (next) {
       const order = next;
       next = null;

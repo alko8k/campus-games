@@ -11,4 +11,3 @@ export function button(text, action) {
   node.addEventListener('click', action);
   return node;
 }
-

@@ -7,7 +7,7 @@ import { hub } from './play/hub.js';
 import { GAMES } from './games.js';
 import { drawStage } from './draw.js';
 import { outfit } from './play/wardrobe.js';
-import { load, dress, prepare, quality, lobbyHands } from './world.js';
+import { load, dress, prepare, quality, lobbyHands, themed, cheer } from './world.js';
 
 const $ = id => document.getElementById(id);
 const DEFAULT = ['Player 1', 'Player 2'];
@@ -51,7 +51,7 @@ export async function start() {
     say: (s, big, sub = '', buzz = 0) => send(s, { t: 'say', big, sub, buzz }),
     aim: (s, d) => (targets[s] = d), // the computer's hand
     recenter: () => both({ t: 'cal' }),
-    shake: () => (shake = 1),
+    shake: () => { shake = 1; cheer(); },
   };
 
   const names = () => [nameOf(0), nameOf(1)];
@@ -158,7 +158,7 @@ export async function start() {
     conn.send({ t: 'you', side: s });
     refreshLook(s);
     api.emit('roster', snapshot());
-    if (paused && !reserved.size) begin(false);
+    if (s < 2 && paused && !reserved.size) begin(false);
     else if (playing() && !paused && s < 2) send(s, { t: 'game', press: !!GAMES[kind].PRESS, how: GAMES[kind].HOW });
     render();
   }
@@ -185,6 +185,7 @@ export async function start() {
     const result = outcome, joined = slots.slice(0,2).filter(Boolean).length;
     $('panel').hidden = !!game && !paused && !result;
     $('join').hidden = !!preview || $('panel').hidden;
+    $('arena').hidden = kind !== 'sword';
     $('level').hidden = joined === 2;
     $('tally').hidden = !playing() || paused;
     $('menu').hidden = !playing();
@@ -207,9 +208,9 @@ export async function start() {
 
   const info = {
     pong: [75,2], sword:[60,3], hoops:[40,1], bowling:[65,1], boxing:[60,3],
-    longboat:[50,2], geese:[45,2], wall:[35,3], coffee:[45,2], books:[45,1],
-    swatter:[40,1], fishing:[50,2], pizza:[40,2], archery:[45,2], curling:[60,2],
-    defense:[45,3], cleanup:[45,1], plane:[45,2],
+    longboat:[50,2], geese:[45,2], wall:[35,3], coffee:[42,2], books:[40,1],
+    swatter:[35,1], fishing:[45,2], pizza:[40,2], archery:[36,2], curling:[45,2],
+    defense:[42,3], cleanup:[35,1], plane:[45,2],
   };
   for (const id in GAMES) {
     const label = document.createElement('label'), input = document.createElement('input'), span = document.createElement('span');
@@ -235,7 +236,7 @@ export async function start() {
     try {
       await prepare(kind);
       if (token !== previewId || playing()) return;
-      preview = demo(GAMES[kind], table.difficulty);
+      preview = themed(kind, $('arena').value, () => demo(GAMES[kind], table.difficulty));
       $('preview').textContent = 'End preview';
       $('join').hidden = true;
     } catch {
@@ -244,6 +245,9 @@ export async function start() {
     }
   };
   $('preview').addEventListener('click', () => { if (!preview) render(); });
+  $('arena').onchange = () => {
+    if (preview) { stopPreview(); $('preview').click(); }
+  };
   $('random').onclick = () => {
     const choices = Object.keys(GAMES).filter(id => id !== kind);
     api.select(choices[Math.floor(Math.random() * choices.length)]);
@@ -258,7 +262,7 @@ export async function start() {
       game = null;
       if (!series.practice) api.emit('start', snapshot());
     }
-    game ??= series.sudden ? showdown(table) : GAMES[kind].create(table);
+    game ??= series.sudden ? showdown(table) : themed(kind, $('arena').value, () => GAMES[kind].create(table));
     $('tally').textContent = series.tally;
     reserved.clear();
     paused = false;
@@ -272,6 +276,7 @@ export async function start() {
   let loading = false;
   $('start').addEventListener('click', async () => {
     if (loading) return;
+    if (series.champion) { $('format').onchange(); return; }
     const id = kind;
     loading = true;
     $('start').disabled = true;
