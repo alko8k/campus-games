@@ -80,6 +80,10 @@ export function start(code) {
       const ms = Math.round(performance.now() - m.at);
       $('signal').textContent = (ms < 90 ? 'Good' : ms < 180 ? 'Fair' : 'Slow') + ' · ' + ms + ' ms';
     }
+    if (m.how) {
+      $('guide').textContent = m.how;
+      if (m.t === 'game') $('settings').open = false;
+    }
     if (m.t === 'probe') send({ t: 'echo', at: m.at });
     if (m.t === 'you') {
       side = m.side;

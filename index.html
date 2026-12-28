@@ -35,14 +35,15 @@
   </form>
   <div id="pad" hidden>
     <button id="tap" type="button"><strong id="big">Connecting</strong><span id="sub" role="status"></span></button>
-    <div id="settings">
+    <output id="guide"></output>
+    <details id="settings"><summary>Controller settings</summary>
       <small id="signal" role="status">Measuring connection…</small>
       <label for="force">Flick needed <output id="felt"></output></label>
       <input id="force" type="range" min="3" max="14" step="0.5">
       <button type="button" id="tune">Calibrate with 3 flicks</button>
       <button type="button" id="center">Recenter</button>
       <button id="mode" type="button"></button>
-    </div>
+    </details>
   </div>
 </main>
 <script src="vendor/peerjs.min.js"></script>

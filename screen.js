@@ -118,7 +118,7 @@ export async function start() {
     conn.send({ t: 'you', side: s });
     api.emit('roster', snapshot());
     if (paused && !reserved.size) begin(false);
-    else if (playing() && !paused) send(s, { t: 'game', press: !!GAMES[kind].PRESS });
+    else if (playing() && !paused) send(s, { t: 'game', press: !!GAMES[kind].PRESS, how: GAMES[kind].HOW });
     render();
   }
 
@@ -154,6 +154,7 @@ export async function start() {
       : result ? result.text : 'Scan with your phone. It becomes your hand.';
     $('start').textContent = paused ? 'Continue without it' : joined === 2 ? 'Play' : 'Play the computer';
     $('hint').textContent = GAMES[kind].HOW + (joined ? '' : ' No phone? Move the pointer to aim and click to swing.');
+    if (!playing()) both({ t: 'guide', how: GAMES[kind].HOW });
     api.emit('render', { ...snapshot(), result, paused });
   }
 
@@ -173,7 +174,7 @@ export async function start() {
     reserved.clear();
     paused = false;
     countdown = COUNTDOWN;
-    both({ t: 'game', press: !!GAMES[kind].PRESS });
+    both({ t: 'game', press: !!GAMES[kind].PRESS, how: GAMES[kind].HOW });
     both({ t: 'say', big: 'Get ready', sub: 'Point the top of your phone at the screen' });
     render();
   }

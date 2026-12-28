@@ -53,3 +53,11 @@ button:focus-visible, input:focus-visible { outline: 4px solid #2f7de1; outline-
 #options { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 1em }
 #options:empty { display:none }
 #options :is(button,select), #settings :is(button,select) { border:1px solid #a3afba; padding:.5em .7em; border-radius:10px; background:white; font-weight:650; color:var(--ink) }
+
+#pad { grid-template-rows: minmax(180px,1fr) auto auto }
+#guide { text-align:center; font-weight:650; padding:12px 22px }
+#settings { display:block }
+#settings summary { font-weight:700; cursor:pointer; padding:.5em 0 }
+#settings[open] > * { display:block; width:100%; margin:.4em auto }
+#settings:not([open]) > :not(summary) { display:none }
+#settings #signal { font-variant-numeric:tabular-nums }
