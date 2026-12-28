@@ -157,7 +157,7 @@ export function create(table) {
     if (old >= 1.1) return;
     const str = won.str;
     const [px, py] = toStage([LANE[s] + hoopAt(g, now) * WIDE, RIM + 0.95 + old * 0.3, HOOPZ], cam);
-    x.font = "800 72px ui-rounded, system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.lineWidth = 14; x.strokeStyle = INK; x.lineJoin = "round";
+    text(x, '', 0, 0, 72); x.lineWidth = 14; x.strokeStyle = INK; x.lineJoin = "round"; // sets the font, so it can be measured
     const mid = views.length > 1 ? 400 + cam.userData.half * 800 : 800, room = x.measureText(str).width / 2 + 20;
     const cx = Math.max(half.L + room, Math.min(half.R - room, px - mid));
     x.strokeText(str, cx, py); text(x, str, cx, py, 72, COLORS[s]);

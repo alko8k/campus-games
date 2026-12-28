@@ -4,7 +4,7 @@ import { GAMES } from './games.js';
 
 const $ = id => document.getElementById(id);
 
-// invite() returns { game, room } for a friend to join, accept(room) joins one, and changed() runs when your name does.
+// invite() returns { game, room } for a friend to join, accept(room) joins one, and changed() runs when your name or points do.
 export function startSocial({ invite, accept, changed }) {
   let secret = null, me = null, dismissed = new Set(), offline = false;
   try { secret = localStorage.player; } catch {}
@@ -26,13 +26,13 @@ export function startSocial({ invite, accept, changed }) {
 
   async function pulse() {
     if (!secret) return;
-    const before = me?.name;
+    const before = me;
     try { me = await ask('pulse'); offline = false; } catch (e) {
       offline = !e.ours;
       if (e.ours) me = null; // the server doesn't know this player, so offer to make one
     }
     render();
-    if (me?.name !== before) changed();
+    if (me?.name !== before?.name || me?.points !== before?.points) changed();
   }
 
   function row(person, ...buttons) {
@@ -40,6 +40,7 @@ export function startSocial({ invite, accept, changed }) {
     name.textContent = person.name;
     detail.textContent = person.detail ?? '';
     li.append(name, detail, ...buttons);
+    li.classList.toggle('on', !!person.online);
     li.dataset.person = JSON.stringify(person);
     return li;
   }
@@ -120,6 +121,6 @@ export function startSocial({ invite, accept, changed }) {
     get code() { return me?.code; },
     get points() { return me?.points; },
     started: (id, rival, game) => me && rival && quietly(ask('start_match', { match_id: id, rival_code: rival, game })),
-    finished: (id, won) => me && quietly(ask('report_match', { match_id: id, won }).then(pulse)),
+    finished: (id, won) => me && quietly(ask('report_match', { match_id: id, won }).then(pulse).then(() => setTimeout(pulse, 2000))), // points move once the rival has reported too
   };
 }
