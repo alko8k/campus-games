@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Campus Games</title>
+<link rel="preload" href="fonts/rubik-latin-900-italic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -14,18 +15,22 @@
   <button id="sound" type="button" aria-pressed="false">Sound off</button>
   <ul id="invites" aria-label="Game invites" aria-live="polite"></ul>
   <section id="panel" aria-labelledby="title">
-    <nav><button id="me" type="button">Create your player</button><button id="ranks" type="button">Leaderboard</button></nav>
-    <div>
+    <div id="slab">
+      <p id="brand">Campus Games</p>
       <h1 id="title">Pick a game</h1>
-      <p id="note">Scan with your phone. It becomes your paddle.</p>
+      <p id="note">Scan with your phone. It becomes your hand.</p>
+      <p id="points" role="status" hidden></p>
       <ol id="slots"><li></li><li></li></ol>
-      <fieldset id="games" class="pick"><legend class="small">Game</legend></fieldset>
-      <fieldset id="modes" class="pick"><legend class="small">Play</legend></fieldset>
+      <fieldset id="modes"><legend class="sr">Who to play</legend></fieldset>
       <input id="invite" class="field" aria-label="Link for your friend" readonly hidden>
       <button id="start">Start</button>
-      <p id="hint" class="small"></p>
     </div>
-    <div id="join"><div id="qr"></div><p id="link" class="small"></p></div>
+    <div id="join"><div id="qr"></div><p id="link"></p></div>
+    <nav><button id="me" type="button">Create your player</button><button id="ranks" type="button">Leaderboard</button></nav>
+    <div id="strip">
+      <p id="hint"></p>
+      <fieldset id="games"><legend class="sr">Game</legend></fieldset>
+    </div>
   </section>
   <dialog id="people" aria-labelledby="people-title">
     <button class="close" type="button" aria-label="Close">Close</button>
@@ -34,11 +39,11 @@
       <label for="player-name">Your name</label>
       <input id="player-name" class="field" maxlength="12" autocomplete="nickname" required>
       <button>Create your player</button>
-      <p class="small">Your player lives in this browser. Friends and the leaderboard see this name.</p>
+      <p>Your player lives in this browser. Friends and the leaderboard see this name.</p>
     </form>
     <div id="mine" hidden>
       <p>Your friend code <strong id="my-code"></strong></p>
-      <p id="my-score" class="small"></p>
+      <p id="my-score"></p>
       <form id="add">
         <label for="friend-code">Add a friend by their code</label>
         <input id="friend-code" class="field" maxlength="6" autocomplete="off" autocapitalize="characters" required>
@@ -52,7 +57,7 @@
   <dialog id="board" aria-labelledby="board-title">
     <button class="close" type="button" aria-label="Close">Close</button>
     <h2 id="board-title">Leaderboard</h2>
-    <p id="board-note" class="small" role="status"></p>
+    <p id="board-note" role="status"></p>
     <ol id="top" class="rows"></ol>
   </dialog>
 </main>
@@ -64,9 +69,9 @@
   <form id="enter">
     <h1>Your phone is your hand</h1>
     <label for="name">Your name</label>
-    <input id="name" maxlength="12" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" required>
+    <input id="name" class="field" maxlength="12" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" required>
     <button>Join</button>
-    <p class="small">Allow motion access when your phone asks. Small flicks are enough, so hold on tight.</p>
+    <p>Allow motion access when your phone asks. Small flicks are enough, so hold on tight.</p>
   </form>
   <div id="pad" hidden>
     <button id="tap" type="button"><strong id="big">Connecting</strong><span id="sub" role="status"></span></button>

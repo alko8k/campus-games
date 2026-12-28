@@ -27,7 +27,7 @@ export async function start() {
   let audio, muted = true, callTimer, code, peer, shake = 0;
   let me = 0; // the side this screen's player is on
   let rival = null; // the other screen: { conn, name, ready, heard, host: is this screen the host, trips: round trips in ms }
-  let match = null; // a game against a rival, which stays until the next one starts: { sync, delay, names, spare, quiet, forfeit }
+  let match = null; // a game against a rival, which stays until the next one starts: { sync, delay, names, points: yours before it, spare, quiet, forfeit }
   let ready = false, dialing = null, finder = null, finding = 0, swings = [], mine = hands[0];
 
   const phone = s => (rival || match ? (s === me ? slots[0] : null) : slots[s]);
@@ -59,7 +59,7 @@ export async function start() {
       kind = game;
       challenge(room);
     },
-    changed: () => tell({ t: 'name', name: myName() }),
+    changed() { tell({ t: 'name', name: myName() }); render(); },
   });
 
   // ---- phones ----
@@ -257,7 +257,7 @@ export async function start() {
     const names = [];
     names[me] = social.name || slots[0]?.name || 'You';
     names[1 - me] = rival.name;
-    match = { id, delay, names, spare: 0, quiet: 0, forfeit: null, random: seeded(seed), sync: makeSync(delay, (n, input) => tell({ t: 'i', n, ...input })) };
+    match = { id, delay, names, points: social.points, spare: 0, quiet: 0, forfeit: null, random: seeded(seed), sync: makeSync(delay, (n, input) => tell({ t: 'i', n, ...input })) };
     social.started(id, rival.code, kind);
     begin(true);
   }
@@ -270,16 +270,25 @@ export async function start() {
     const result = outcome(), split = mode === 'split', waiting = finding || dialing, won = result?.winner;
     if (result && match && !match.told) { match.told = true; social.finished(match.id, won === me); }
     $('panel').hidden = !!game && !paused && !result;
+    $('screen').dataset.state = $('panel').hidden ? 'play' : paused ? 'paused' : result ? (split || won === me ? 'win' : 'loss') : rival ? 'versus' : waiting ? 'finding' : 'lobby';
+    $('screen').dataset.side = result && split ? won : rival || match ? me : 0; // whose colour the page takes
+    $('join').hidden = !!slots[0] && (!split || !!slots[1]);
+    const change = result && match?.points !== undefined && social.points !== undefined ? social.points - match.points : 0;
+    $('points').hidden = !change;
+    $('points').textContent = `${change > 0 ? '+' : '\u2212'}${Math.abs(change)} points`;
     $('menu').hidden = !playing() && !rival;
     $('menu').textContent = playing() ? (match ? 'Give up' : 'Quit game') : 'Leave';
     slots.forEach((p, i) => {
-      const li = $('slots').children[i];
+      const li = $('slots').children[i], name = document.createElement('strong'), state = document.createElement('span');
+      const them = rival && i, set = them ? rival.ready : rival && ready;
       li.dataset.side = rival ? (i ? 1 - me : me) : i;
-      li.className = p ? '' : 'empty';
-      li.textContent = p ? p.name : 'Waiting for a phone';
+      li.className = them ? 'them' : p ? '' : 'empty';
+      name.textContent = them ? rival.name : rival ? myName() : p ? p.name : 'Waiting for a phone';
+      state.textContent = set ? 'Ready' : them ? 'Not ready yet' : p ? 'Phone connected' : rival ? 'No phone yet' : '';
+      li.classList.toggle('ready', !!set);
+      li.replaceChildren(name, state);
     });
     $('slots').children[1].hidden = !split && !rival;
-    if (rival) Object.assign($('slots').children[1], { className: '', textContent: `${rival.name}${rival.ready ? ' is ready' : ''}` });
     $('games').disabled = waiting || (rival && !rival.host);
     $('modes').hidden = paused || !!rival;
     $('modes').disabled = !!waiting;
@@ -295,7 +304,7 @@ export async function start() {
       : finding ? 'The match starts as soon as someone else looks for this game too. Keep this page open.'
       : mode === 'friend' ? 'Send your friend this link. They open it on their own laptop.'
       : split ? 'Two players, one laptop. Each of you scans with your own phone.'
-      : 'Scan with your phone. It becomes your hand.';
+      : slots[0] ? 'Choose a game and who to play.' : 'Scan with your phone. It becomes your hand.';
     $('invite').hidden = mode !== 'friend' || !!rival || !code;
     $('invite').value = `${location.origin}${location.pathname}#VS-${code}`;
     $('start').disabled = !!dialing && !finding || ready && !!rival;
@@ -310,6 +319,7 @@ export async function start() {
       Object.assign(input, { type: 'radio', name: box, value: id, checked: id === picked });
       input.addEventListener('change', () => { pick(id); render(); });
       span.textContent = titles[id];
+      if (box === 'games') span.prepend(Object.assign(new Image(480, 270), { src: `art/${id}.webp`, alt: '' }));
       label.append(input, span);
       $(box).append(label);
     }
@@ -389,6 +399,7 @@ export async function start() {
 
   function call(text, stay = 1300) {
     $('call').textContent = text;
+    $('call').classList.toggle('count', text.length === 1);
     clearTimeout(callTimer);
     callTimer = setTimeout(() => ($('call').textContent = ''), stay);
   }

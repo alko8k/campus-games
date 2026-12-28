@@ -132,7 +132,7 @@ export function create(table) {
     if (old >= 1.1) return;
     const hx = hoopAt(g, now) * WIDE, str = won.points === 3 ? 'Swish! +3' : '+2';
     const [px, py] = toStage([hx - (Math.sign(hx) || 1) * 0.75, RIM - 0.35 + old * 0.4, HOOPZ], cam, s);
-    x.font = "800 72px ui-rounded, system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.lineWidth = 14; x.strokeStyle = INK; x.lineJoin = "round";
+    text(x, '', 0, 0, 72); x.lineWidth = 14; x.strokeStyle = INK; x.lineJoin = "round";
     x.strokeText(str, px, py); text(x, str, px, py, 72, COLORS[s]);
   }
 

@@ -3,7 +3,7 @@ import { drawMenu } from './world.js';
 // Shared drawing for the flat layer on top of the 3D world: scores, text and markers. The stage is always 1600 x 900 units; `view` holds the visible edges, which can be wider or taller.
 export const W = 1600, H = 900;
 export const COLORS = ['#ffc53d', '#ff6f59'], INK = '#10243e';
-const FONT = 'ui-rounded, system-ui, sans-serif';
+const FONT = 'Rubik, system-ui, sans-serif'; // style.css loads it
 
 export function drawStage(canvas, now, shake, game) {
   const dpr = Math.min(2, devicePixelRatio), w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
@@ -39,20 +39,29 @@ export function split(x, view, paint, views = [0, 1]) {
   x.fillStyle = INK; x.fillRect(796, view.T, 8, view.B - view.T);
 }
 
-// The two score pills at the top. `middle` is optional text between them, such as a clock.
+// A box with the same slant as the type.
+function plate(x, left, top, width, height, color) {
+  const lean = height * 0.1;
+  x.fillStyle = color; x.beginPath();
+  x.moveTo(left + lean, top); x.lineTo(left + width + lean, top); x.lineTo(left + width - lean, top + height); x.lineTo(left - lean, top + height);
+  x.fill();
+}
+
+// The score at the top: a plate in each player's colour. `middle` is optional text between them, such as a clock.
 export function scoreboard(x, score, names, middle) {
-  const gap = middle === undefined ? 15 : 80;
+  const gap = middle === undefined ? 0 : 65;
   for (const s of [0, 1]) {
-    const left = s ? 800 + gap : 400 - gap, box = s ? left : left + 310;
-    x.fillStyle = INK; x.beginPath(); x.roundRect(left, 34, 400, 84, 20); x.fill();
-    x.fillStyle = COLORS[s]; x.beginPath(); x.roundRect(box, 34, 90, 84, 20); x.fill();
-    text(x, score[s], box + 45, 79, 54, INK);
-    text(x, names[s], s ? left + 112 : left + 288, 78, 32, '#fff', s ? 'left' : 'right', 230);
+    const left = s ? 800 + gap : 400 - gap, box = s ? left : left + 300;
+    plate(x, left, 34, 400, 84, COLORS[s]);
+    plate(x, box, 34, 100, 84, INK);
+    text(x, score[s], box + 50, 79, 58, COLORS[s]);
+    text(x, names[s], s ? left + 122 : left + 278, 78, 34, INK, s ? 'left' : 'right', 250);
   }
-  if (middle !== undefined) { x.fillStyle = '#fff'; x.beginPath(); x.roundRect(732, 34, 136, 84, 20); x.fill(); text(x, middle, 800, 79, 48, INK); }
+  if (middle !== undefined) { plate(x, 735, 34, 130, 84, '#fff'); text(x, middle, 800, 79, 46, INK); }
+  else plate(x, 797, 34, 6, 84, '#fff');
 }
 
 export function text(x, str, cx, cy, size, color = '#fff', align = 'center', max) {
-  x.font = `800 ${size}px ${FONT}`; x.fillStyle = color; x.textAlign = align; x.textBaseline = 'middle';
+  x.font = `italic 900 ${size}px ${FONT}`; x.fillStyle = color; x.textAlign = align; x.textBaseline = 'middle';
   x.fillText(str, cx, cy, max);
 }
