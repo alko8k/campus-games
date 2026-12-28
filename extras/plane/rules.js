@@ -4,7 +4,7 @@ export const rules={
   player:()=>({score:0,launch:null,n:0,x:0,y:0,next:0,streak:0}),
   cpu(p,t,skill) {
     const [x,y]=gate(p.n);
-    return [x+0.41*Math.cos(t*4)/skill,y+0.3*Math.sin(t*3)/skill,p.launch===null];
+    return [x+0.4*Math.cos(t*4)/skill**2,y+0.3*Math.sin(t*3)/skill**2,p.launch===null];
   },
   flick(p,t) {
     if(p.launch!==null) return;

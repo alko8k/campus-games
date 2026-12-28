@@ -6,7 +6,7 @@ export const rules = {
   player: () => ({ score:0, pile:[], drop:null, reset:0 }),
   cpu(p,t,skill) {
     const x = center(p);
-    return [x, 0, t>p.reset+0.6/skill && Math.abs(glide(p,t,x)-x)<0.34/skill];
+    return [x, 0, t>p.reset+0.6/skill && Math.abs(glide(p,t,x)-x)<Math.min(0.37,0.31/skill)];
   },
   pending: p => !!p.drop,
   flick(p,t,[x]) {
