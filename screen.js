@@ -322,6 +322,7 @@ export async function start() {
       if (box === 'games') span.prepend(Object.assign(new Image(480, 270), { src: `art/${id}.webp`, alt: '' }));
       label.append(input, span);
       $(box).append(label);
+      if (box === 'games') input.addEventListener('focus', () => span.scrollIntoView({ block: 'nearest', inline: 'center' }));
     }
   }
   choices('games', Object.fromEntries(Object.entries(GAMES).map(([id, g]) => [id, g.TITLE])), kind, id => { kind = id; tell({ t: 'kind', kind }); });

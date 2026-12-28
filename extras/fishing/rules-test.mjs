@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { simulate } from '../play.mjs';
+import { rules, fishX } from './rules.js';
+const p=rules.player();
+rules.flick(p,0,[fishX(p,0.44)]);
+rules.flick(p,0.3,[0]);
+assert.equal(p.score,0);
+rules.flick(p,0.65,[0]);
+assert.equal(p.score,1);
+rules.flick(p,2,[0]);
+rules.step(p,4);
+assert.equal(p.cast,null);
+simulate(rules);
