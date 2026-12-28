@@ -15,7 +15,8 @@ export function create(table) {
   const thrown = [null, null], hurt = [null, null], downAt = [null, null];
   const shown = [0, 0], fall = [0, 0]; // for drawing: smoothed lean and knockdown
   const nextPunch = [null, null], dodge = [null, null];
-  let begun = false, drawnAt = 0;
+  let begun = false, drawnAt = 0, replay = null;
+  const replayLength = 1.85;
 
   function swing(s, power, travel, now) {
     if (!punch(g, s, travel, now)) {
@@ -51,6 +52,8 @@ export function create(table) {
   }
 
   function update(now) {
+    if (replay && now - replay.at >= replayLength) replay = null;
+    if (replay && g.winner !== null) return;
     computer(now);
     for (const e of tick(g, hands, now)) {
       const s = e.by, d = 1 - s, w = e.winner;
@@ -66,7 +69,10 @@ export function create(table) {
         say(d, 'Dodged!', '+12 stamina • Counter now', 30);
         table.sound(520, 0.15, 0.08);
       } else if (e.type === 'round' || e.type === 'over') {
-        if (!g.health[1 - w]) downAt[1 - w] = now;
+        if (!g.health[1 - w]) {
+          downAt[1 - w] = now;
+          replay = { at: now, by: w, release: thrown[w].at };
+        }
         table.call(e.type === 'over' ? `${nameOf(w)} wins!` : `${nameOf(w)} takes the round`);
         say(w, 'You win!', e.type === 'over' ? 'Champion' : 'That round', 60);
         say(1 - w, 'So close', e.type === 'over' ? 'Good fight' : 'Next round soon', 150);
@@ -114,6 +120,7 @@ export function create(table) {
   // How far the glove has travelled: a short wind-up below 0, 1 as the punch lands, then a snap back.
   function extension(s, now) {
     const t = thrown[s] ? now - thrown[s].at : 9;
+    if (t < 0) return 0;
     if (t >= LAND) return Math.max(0, 1 - (t - LAND) / (RECOVER * 0.8)) ** 2;
     const p = t / LAND;
     return p < 0.35 ? -0.18 * Math.sin(p / 0.35 * Math.PI / 2) : -0.18 + 1.18 * ((p - 0.35) / 0.65) ** 2;
@@ -121,9 +128,9 @@ export function create(table) {
 
   function pose(p, s, now) {
     const [r, u] = hands[s], hit = hurt[s], t = hit ? now - hit.at : 9, down = fall[s];
-    const jolt = t < 0.5 ? Math.sin(Math.min(1, t / 0.08) * Math.PI / 2) * (1 - t / 0.5) * (hit.big ? 1.6 : 1) : 0;
+    const jolt = t >= 0 && t < 0.5 ? Math.sin(Math.min(1, t / 0.08) * Math.PI / 2) * (1 - t / 0.5) * (hit.big ? 1.6 : 1) : 0;
     p.stand(now);
-    p.face(t < 0.6 || down > 0.1 ? 'ouch' : 'smile');
+    p.face((t >= 0 && t < 0.6) || down > 0.1 ? 'ouch' : 'smile');
     p.root.position.set(-ahead(s) * APART, FLOOR + down * 0.27, 0);
     const wobble = now < g.wobbleUntil[s] ? Math.sin(now * 13) * 0.13 : 0;
     p.root.rotation.set(-down * Math.PI / 2, ahead(s) * Math.PI / 2, shown[s] * 0.27 + wobble);
@@ -165,7 +172,7 @@ export function create(table) {
   function burst(half, s, now) {
     const star = stars[half][s], hit = hurt[s], t = hit ? now - hit.at : 9;
     // render() owns .visible on one-half objects, so a finished star shrinks to nothing instead.
-    if (t >= 0.4) return star.scale.setScalar(0);
+    if (t < 0 || t >= 0.4) return star.scale.setScalar(0);
     const own = half === s, size = (hit.big ? 1.25 : 0.8) * Math.min(1, 0.4 + t * 9) * (1 - Math.max(0, t - 0.3) * 5);
     // Beside the rival's head; behind your own head, so it rings it.
     people[s].head.getWorldPosition(at);
@@ -193,16 +200,20 @@ export function create(table) {
     },
     swing,
     update,
-    result: () => (g.winner === null ? null : { winner: g.winner, text: `${g.wins[g.winner]} to ${g.wins[1 - g.winner]} in rounds` }),
+    result: () => (g.winner === null || replay ? null : { winner: g.winner, text: `${g.wins[g.winner]} to ${g.wins[1 - g.winner]} in rounds` }),
     draw(x, now, visible) {
-      const dt = Math.min(0.1, Math.max(0, now - drawnAt)), ease = 1 - Math.exp(-dt * 18);
-      drawnAt = now;
+      // Replay the actual finishing punch in slow motion. Gameplay stays on the original clock.
+      const repeat = replay && now - replay.at >= 0.55 && now - replay.at < replayLength;
+      const live = now;
+      if (repeat) now = replay.release + (now - replay.at - 0.55) * 0.52;
+      const dt = Math.min(0.1, Math.max(0, live - drawnAt)), ease = 1 - Math.exp(-dt * 18);
+      drawnAt = live;
       for (const s of [0, 1]) {
         shown[s] += (g.lean[s] - shown[s]) * ease;
         // Falls faster and faster, bounces once, and gets up smoothly.
         if (downAt[s] === null) fall[s] = fall[s] < 0.01 ? 0 : fall[s] * (1 - ease * 0.4);
         else {
-          const t = (now - downAt[s]) / 0.5;
+          const t = Math.max(0, (now - downAt[s]) / 0.5);
           fall[s] = t < 1 ? t * t : 1 - Math.max(0, Math.sin((t - 1) * 5)) * (t < 1.63 ? 0.09 : 0);
         }
       }
@@ -216,10 +227,15 @@ export function create(table) {
       });
       for (const half of [0, 1]) for (const s of [0, 1]) burst(half, s, now);
       render(scene, cams, now);
+      if (repeat) {
+        x.fillStyle = INK;
+        x.beginPath(); x.roundRect(622, 726, 356, 60, 20); x.fill();
+        text(x, 'Knockout replay', 800, 757, 34, COLORS[replay.by]);
+      }
 
       for (const half of [0, 1]) {
         const foe = 1 - half, hit = hurt[foe], mid = half ? 1200 : 400;
-        if (hit && now - hit.at < 0.4) {
+        if (hit && now >= hit.at && now - hit.at < 0.4) {
           const [px, py] = toStage(stars[half][foe].position, cams[half], half);
           x.lineJoin = 'round'; x.strokeStyle = INK; x.lineWidth = 10;
           const word = hit.uppercut ? 'Uppercut!' : hit.big ? 'Double!' : 'Pow!', size = hit.big ? 68 : 48;
