@@ -3,7 +3,7 @@ import { scoreboard, text, INK } from './draw.js';
 import { newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
 
 export const TITLE = 'Ping pong';
-export const HOW = 'One swing, right as the ring closes: early or late loses the point. First to 7, win by 2.';
+export const HOW = 'Tilt to place a shot. Swing once as the ring closes. First to 7, win by 2.';
 export const PRESS = true; // in touch mode, swing on press rather than release
 
 const TOP = 0.76, REACH = [-1.5, 1.5]; // table height, and where each player meets the ball, in metres
@@ -20,7 +20,8 @@ export function create(table) {
 
   function hit(s, power, travel, now, lag) {
     swungAt[s] = now;
-    const e = swing(g, s, power, now, lag);
+    const aim = isCpu(s) ? Math.random() - 0.5 : hands[s][0];
+    const e = swing(g, s, power, now, lag, aim);
     if (!e) return;
     if (e.type === 'early') return say(s, 'Too early', 'You lose the point');
     bounced = false;
@@ -36,7 +37,7 @@ export function create(table) {
     if (s === undefined) return;
     if (g.phase === 'serve' && g.server === s && now - g.since > 1.3) hit(s, 0.4, null, now, 0);
     else if (g.phase === 'rally' && receiver(g) === s && !g.ball.out) {
-      if (cpuAt === null) cpuAt = Math.random() < (0.06 + g.rally * 0.012) / skill ? Infinity : g.ball.t0 + g.ball.T + (Math.random() - 0.5) * 0.18 / skill;
+      if (cpuAt === null) cpuAt = Math.random() < (0.06 + g.rally * 0.012 + Math.abs(g.ball.z1 - g.ball.z0) * 0.08) / skill ? Infinity : g.ball.t0 + g.ball.T + (Math.random() - 0.5) * 0.18 / skill;
       if (now >= cpuAt) hit(s, 0.1 + Math.random() * 0.6, null, now, 0);
     }
   }
@@ -62,6 +63,10 @@ export function create(table) {
   function pose(p, s, now) {
     const arc = Math.sin(Math.min(1, Math.max(0, (now - swungAt[s]) / 0.32)) * Math.PI);
     p.stand(now);
+    if (g.ball) {
+      const progress = Math.max(0, Math.min(1, (now - g.ball.t0) / g.ball.T));
+      p.root.position.z = s === g.ball.from ? g.ball.z0 : g.ball.z0 + (g.ball.z1 - g.ball.z0) * progress;
+    } else p.root.position.z = 0.1;
     p.body.rotation.y = p.head.rotation.y = -arc * 0.35;
     p.head.rotation.x = 0.08;
     p.right.position.set(-0.30 + arc * 0.22, 0.86 + arc * 0.14, 0.30 + arc * 0.24);
@@ -71,8 +76,8 @@ export function create(table) {
   }
 
   function flight(p) {
-    const { from, out } = g.ball, a = REACH[from], b = REACH[1 - from];
-    return [a + (b - a) * p, TOP + 0.045 + height(p, out) * 0.62, 0.12 * (from ? 1 - p : p)];
+    const { from, out, z0, z1 } = g.ball, a = REACH[from], b = REACH[1 - from];
+    return [a + (b - a) * p, TOP + 0.045 + height(p, out) * 0.62, z0 + (z1 - z0) * p];
   }
 
   return {

@@ -9,16 +9,18 @@ export const newGame = () => ({ score: [0, 0], server: 0, phase: 'serve', since:
 
 export const receiver = g => 1 - g.ball.from;
 
-function launch(g, side, power, now, quality, out) {
+function launch(g, side, power, now, quality, out, aim) {
   const T = Math.max(0.42, (1.2 - 0.5 * power - Math.min(g.rally, 14) * 0.035) * (quality === 'perfect' ? 0.8 : 1));
-  g.ball = { from: side, t0: now, T, out };
+  // Keep shots continuous. Right is +Z on the left side, -Z on the right.
+  const z0 = g.ball?.z1 ?? 0.1, z1 = (side ? -1 : 1) * Math.max(-0.53, Math.min(0.53, aim));
+  g.ball = { from: side, t0: now, T, out, z0, z1 };
   g.phase = 'rally';
   g.rally++;
   return { type: 'hit', side, quality };
 }
 
-export function swing(g, side, power, now, lag = LAG) {
-  if (g.phase === 'serve') return side === g.server ? launch(g, side, power * 0.6, now, 'serve', false) : null;
+export function swing(g, side, power, now, lag = LAG, aim = 0) {
+  if (g.phase === 'serve') return side === g.server ? launch(g, side, power * 0.6, now, 'serve', false, aim) : null;
   if (g.phase !== 'rally' || receiver(g) !== side || g.ball.out || g.ball.missed) return null;
   const off = now - lag - (g.ball.t0 + g.ball.T);
   if (off < -BACKSWING || off > WINDOW) return null;
@@ -27,7 +29,7 @@ export function swing(g, side, power, now, lag = LAG) {
     return { type: 'early', side };
   }
   const quality = Math.abs(off) < PERFECT ? 'perfect' : off < 0 ? 'bit early' : 'bit late';
-  return launch(g, side, power, now, quality, power > 0.75 && Math.abs(off) > 0.06);
+  return launch(g, side, power, now, quality, power > 0.75 && Math.abs(off) > 0.06, aim);
 }
 
 export function tick(g, now) {
