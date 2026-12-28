@@ -1,4 +1,4 @@
-import { swipe } from './play/inputs.js';
+import { swipe, sensitivity } from './play/inputs.js';
 import { makeHand, makeFlick } from './motion.js';
 
 const $ = id => document.getElementById(id);
@@ -18,6 +18,15 @@ export function start(code) {
     $('felt').textContent = 'centered';
   }
   $('center').onclick = center;
+  let samples = null;
+  function tuning(on) {
+    samples = on ? [] : null;
+    $('tune').textContent = on ? 'Cancel calibration' : 'Calibrate with 3 flicks';
+    $('force').disabled = touch || on;
+    center();
+    say(on ? 'Try 3 flicks' : 'Ready', on ? 'Point at the screen and flick gently, resting between flicks.' : 'Watch the big screen');
+  }
+  $('tune').onclick = () => tuning(!samples);
   let peer, conn, lastHeard = 0, retry, side = null, full = false;
   let touch = false, sawMotion = false, sentAim = 0, swingOnPress = false;
   try { $('name').value = localStorage.name || ''; $('force').value = localStorage.flick || 5; } catch { $('force').value = 5; }
@@ -27,6 +36,8 @@ export function start(code) {
 
   function setTouch(on) {
     if (touch !== on) flick = makeFlick();
+    if (samples) tuning(false);
+    $('tune').disabled = on;
     touch = on;
     send({ t: 'mode', touch });
     $('center').disabled = on;
@@ -50,8 +61,16 @@ export function start(code) {
     if (beta === null || gamma === null) return;
     sawMotion = true;
     if (touch) return;
-    const now = performance.now(), d = hand.read(alpha ?? 0, beta, gamma), f = flick(d, now, +$('force').value);
+    const now = performance.now(), d = hand.read(alpha ?? 0, beta, gamma), f = flick(d, now, samples ? 3 : +$('force').value);
     sendAim(d, now);
+    if (samples && f) {
+      samples.push(f.p);
+      if (samples.length < 3) return say((3 - samples.length) + ' left', 'Rest, then flick again');
+      $('force').value = sensitivity(samples);
+      $('force').dispatchEvent(new Event('input'));
+      tuning(false);
+      return say('All set', 'Sensitivity saved · ' + $('force').value);
+    }
     if (f) { sendSwing(f); $('felt').textContent = `last one ${Math.round(f.p * 100)}%`; }
   }
 
@@ -68,7 +87,7 @@ export function start(code) {
       $('pad').style.setProperty('--mine', COLORS[side]);
       say("You're in", 'Watch the big screen');
     } else if (m.t === 'full') { full = true; say('Game is full', 'Tap to try again when someone leaves'); }
-    else if (m.t === 'game') swingOnPress = m.press;
+    else if (m.t === 'game') { if (samples) tuning(false); swingOnPress = m.press; }
     else if (m.t === 'cal') center();
     else if (m.t === 'say') { say(m.big, m.sub); if (m.buzz) navigator.vibrate?.(m.buzz); }
   }

@@ -8,3 +8,8 @@ export function lagEstimate(previous, rtt) {
   const sample = Math.min(0.13, Math.max(0, rtt / 2000));
   return previous == null ? sample : previous * 0.75 + sample * 0.25;
 }
+
+export function sensitivity(powers) {
+  const median = [...powers].sort((a,b) => a - b)[1];
+  return Math.min(10, Math.max(3, Math.round((3 + 12 * median) * 1.1) / 2));
+}
