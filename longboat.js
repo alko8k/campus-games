@@ -1,4 +1,4 @@
-import { newRace, start, stroke, tick, GOAL, LIMIT, LAG } from './longboat-rules.js';
+import { newRace, start, stroke, tick, BREAKERS, SPRINT, GOAL, LIMIT, LAG } from './longboat-rules.js';
 import { split, text, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, eyes, model, paint, point, render } from './world.js';
 
@@ -16,16 +16,17 @@ export function create(table) {
   const { isCpu, nameOf, hands, say, views } = table, g = newRace();
   const paddled = [-9, -9], splashed = [-9, -9], rated = [null, null], said = [null, null], plan = [null, null];
   const skill = 0.1 + Math.random() * 0.14; // the computer's timing spread: some crews are tidier than others
-  let drummed = 0;
+  let drummed = 0, sprint = false;
 
   function paddle(s, now, lag) {
     const r = stroke(g, s, now, lag);
     if (!r) return;
     paddled[s] = now;
     if (r === 'off') splashed[s] = now;
-    rated[s] = { r, now };
+    const bonus = r === 'perfect' && g.boats[s].sync % 4 === 0;
+    rated[s] = { r, now, bonus };
     const buzz = r === 'perfect' && !isCpu(s) ? 40 : 0;
-    if (r !== said[s] || buzz) say(s, WORDS[r], r === 'off' ? 'The boat drags' : 'Keep the rhythm', buzz);
+    if (r !== said[s] || buzz) say(s, bonus ? 'Crew boost!' : WORDS[r], r === 'off' ? 'The boat drags' : 'Keep the rhythm', buzz);
     said[s] = r;
   }
 
@@ -33,7 +34,7 @@ export function create(table) {
   function computer(s, now) {
     if (plan[s] === null) {
       const beat = g.beats.find((t, i) => i > g.boats[s].used && t > now + 0.15);
-      if (beat) plan[s] = beat + (Math.random() + Math.random() - 1) * skill;
+      if (beat) plan[s] = beat + (Math.random() + Math.random() - 1) * skill / (table.difficulty ?? 1);
     }
     const due = plan[s] !== null && now >= plan[s];
     const wait = plan[s] === null ? 1 : Math.max(0, 1 - (plan[s] - now) * 3);
@@ -45,6 +46,16 @@ export function create(table) {
   bay(scene, { deck: false, sea: 0, firs: [], turn: -Math.PI / 2 }); // mountains ahead
   const add = (o, x = 0, y = 0, z = 0) => { o.position.set(x, y, z); scene.add(o); return o; };
   const noShadow = o => (o.traverse(c => { c.castShadow = false; }), o);
+
+  // Rain for the squall half way.
+  const rain = new THREE.MeshBasicMaterial({ color: '#c7e5ff', transparent: true }), streak = new THREE.Object3D();
+  const squall = add(new THREE.InstancedMesh(new THREE.CylinderGeometry(0.009, 0.009, 0.36, 4), rain, 900));
+  for (let i = 0; i < squall.count; i++) {
+    streak.position.set((i * 13.71) % 26 - 6, (i * 3.83) % 12, (i * 7.66) % 14 - 7);
+    streak.rotation.z = -0.32;
+    streak.updateMatrix();
+    squall.setMatrixAt(i, streak.matrix);
+  }
 
   const boats = [0, 1].map(s => {
     const hull = add(new THREE.Group(), 0, 0, Z[s]);
@@ -87,6 +98,18 @@ export function create(table) {
   }));
   const drops = [0, 1].map(() => Array.from({ length: 24 }, () => add(noShadow(model('longboat', 'Drop')))));
   const buoys = Array.from({ length: 10 }, () => add(model('longboat', 'Buoy')));
+  // Each boat's next wave: a swell across its lane with a foaming crest.
+  const swell = new THREE.CylinderGeometry(0.5, 0.5, 2.95, 24).rotateX(Math.PI / 2), sea = new THREE.MeshStandardMaterial({ color: '#2c86a8', roughness: 0.2 });
+  const waves = Z.map(z => {
+    const wave = add(new THREE.Group(), 0, 0, z);
+    wave.add(new THREE.Mesh(swell, sea));
+    for (let i = 0; i < 16; i++) {
+      const foam = noShadow(model('longboat', 'Foam'));
+      foam.position.set(-0.12 - (i % 2) * 0.2, 0.5 - (i % 2) * 0.05, (i - 7.5) * 0.19);
+      wave.add(foam);
+    }
+    return wave;
+  });
   const arch = add(model('longboat', 'Arch'));
   // Low islands with firs, far enough back to drift past slowly.
   const islands = [[0, -27, 1], [21, -45, 1.4], [44, -31, 0.8], [63, -55, 1.7], [86, -36, 1.1], [108, -48, 1.3]].map(([at, z, size]) => {
@@ -111,10 +134,14 @@ export function create(table) {
     // Weight of the stroke pose over the live phone pose: in quickly, out gently.
     const w = stroking ? Math.min(1, p * 6, (1 - p) * 3) : 0;
     const surge = rated[s]?.r !== 'off' && since < 0.7 ? Math.sin(since / 0.7 * Math.PI) * 0.3 : 0;
-    const at = place(g.boats[s].d) + surge;
+    const b = g.boats[s], gap = BREAKERS[b.breaker] - b.d;
+    waves[s].visible = gap <= 16;
+    waves[s].position.set(place(b.d) + 3 + gap, 0.07 * Math.sin(now * 7) - 0.08, Z[s]);
+    const at = place(b.d) + surge;
     hull.position.set(at, Math.sin(now * 2.3 + s * 2) * 0.035, Z[s]);
     hull.rotation.z = Math.sin(now * 1.7 + s * 3) * 0.012 + surge * 0.1; // bow lifts on a good stroke
-    hull.rotation.x = Math.sin(now * 1.9 + s) * 0.02;
+    if (b.clear) hull.rotation.z += 0.1 * (1 - gap / 5);
+    hull.rotation.x = Math.sin(now * 1.9 + s) * (0.02 + rain.opacity * 0.075);
     swept.setFromAxisAngle(AXIS, 1.85 + 1.9 * Math.min(1, Math.max(0, (p - 0.1) / 0.8))); // blade forward, down, then back
     const beat = Math.max(0, 1 - (now - (g.beats[drummed - 1] ?? -9)) / 0.18);
     drum.scale.set(1 + beat * 0.18, 1 - beat * 0.22, 1 + beat * 0.18);
@@ -151,6 +178,12 @@ export function create(table) {
 
   function world(now) {
     const ds = g.boats.map(b => b.d), travelled = (ds[0] + ds[1]) / 2, lead = Math.max(...ds);
+    const storm = Math.max(0, Math.min(1, (lead - 28) / 10, (78 - lead) / 10));
+    scene.fog.far = 280 - storm * 200;
+    rain.opacity = storm * 0.66;
+    squall.visible = storm > 0;
+    squall.position.y = -(now * 8 % 4);
+    squall.position.x = squall.position.y * 0.32;
     for (const s of [0, 1]) boat(s, now);
     buoys.forEach((b, i) => {
       b.position.set(wrap(i * 7 - travelled, 70), Math.sin(now * 3 + i * 2) * 0.04, 0);
@@ -175,12 +208,18 @@ export function create(table) {
     x.fillStyle = COLORS[s]; x.beginPath(); x.arc(0, 0, 24, 0, 7); x.fill();
     x.strokeStyle = left < 0.15 ? '#fff' : 'rgb(255 255 255 / .7)'; x.lineWidth = left < 0.15 ? 12 : 7;
     x.beginPath(); x.arc(0, 0, 40 + Math.min(1, left) * 62, 0, 7); x.stroke();
+    const b = g.boats[s], hurt = now - b.crashAt < 0.7;
+    if (hurt || BREAKERS[b.breaker] - b.d <= 5) {
+      x.fillStyle = INK; x.beginPath(); x.roundRect(-143, -178, 286, 56, 18); x.fill();
+      text(x, hurt ? 'Wave hit!' : b.clear ? 'Bow up!' : 'Beat the wave!', 0, -149, 32);
+    }
     const r = rated[s];
     if (r && now - r.now < 0.6) {
       x.strokeStyle = INK; x.lineWidth = 8; x.lineJoin = 'round';
       text(x, '', 0, 0, 44); // sets the font for the outline
-      x.strokeText(WORDS[r.r], 0, 80);
-      text(x, WORDS[r.r], 0, 80, 44, r.r === 'off' ? '#fff' : COLORS[s]);
+      const word = r.bonus ? 'Crew boost!' : WORDS[r.r];
+      x.strokeText(word, 0, 80);
+      text(x, word, 0, 80, 44, r.r === 'off' ? '#fff' : COLORS[s]);
     }
   }
 
@@ -188,6 +227,11 @@ export function create(table) {
     x.fillStyle = INK; x.beginPath(); x.roundRect(300, 30, 1000, 112, 24); x.fill();
     for (const s of [0, 1]) {
       const y = 60 + s * 52, p = Math.min(1, g.boats[s].d / GOAL);
+      // Four perfect strokes in a row lift the whole crew.
+      for (let i = 0; i < 4; i++) {
+        x.fillStyle = i < g.boats[s].sync % 4 ? COLORS[s] : 'rgb(16 36 62 / .5)';
+        x.beginPath(); x.arc(1335 + i * 25, y, 9, 0, 7); x.fill();
+      }
       text(x, nameOf(s), 480, y, 32, '#fff', 'right', 160);
       x.fillStyle = 'rgb(255 255 255 / .2)'; x.beginPath(); x.roundRect(500, y - 9, 680, 18, 9); x.fill();
       x.fillStyle = COLORS[s]; x.beginPath(); x.roundRect(500, y - 9, Math.max(18, 680 * p), 18, 9); x.fill();
@@ -209,7 +253,10 @@ export function create(table) {
     update(now) {
       for (const s of [0, 1]) if (isCpu(s)) computer(s, now);
       for (; g.beats[drummed] <= now; drummed++) table.sound(110, 0.35, 0.09);
-      if (!tick(g, now, table.delay)) return;
+      const won = tick(g, now, table.delay);
+      if (!sprint && !won && g.boats.some(b => b.d >= SPRINT)) { sprint = true; table.call('Final sprint!'); }
+      for (const s of [0, 1]) if (g.boats[s].crashAt === now) splashed[s] = now;
+      if (!won) return;
       table.call(`${nameOf(g.winner)} wins!`);
       table.sound(520, 0.3, 0.4);
       table.shake();

@@ -1,5 +1,5 @@
 import { newFight, attack, blocks, tick, EDGE } from './sword-rules.js';
-import { split, scoreboard, COLORS, INK } from './draw.js';
+import { split, scoreboard, text, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, eyes, model, paint, point, render, toStage } from './world.js';
 
 export const TITLE = 'Sword fight';
@@ -67,10 +67,10 @@ export function create(table) {
     if (g.phase !== 'fight') { c.hit = now + 1.2; return; }
     if (now < c.hit) return;
     const ways = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4), 0]);
-    const smart = Math.random() < 0.7, open = ways.filter(v => blocks(v, hands[1 - s]) !== smart);
+    const smart = Math.random() < 0.7 * (table.difficulty ?? 1), open = ways.filter(v => blocks(v, hands[1 - s]) !== smart);
     const list = open.length ? open : ways;
     swing(s, 0.5, list[Math.floor(Math.random() * list.length)], now);
-    c.hit = now + 1.1 + Math.random();
+    c.hit = now + (1.1 + Math.random()) / (table.difficulty ?? 1);
   }
 
   function newRound() {
@@ -143,6 +143,7 @@ export function create(table) {
 
   // White swoosh behind a blade that is moving fast.
   function trailOf(x, i, s, now) {
+    if (trail[i][s].at(-1)?.now === now) return; // paused
     const t = trail[i][s], { cam } = own[i], blade = views[i] === s ? ownSwords[i] : swords[s];
     const a = toStage(blade.localToWorld(mid.set(0, 0.45, 0)), cam), b = toStage(blade.localToWorld(tip.set(0, 0.97, 0)), cam);
     if (a[2] < 0 || b[2] < 0) return void (t.length = 0); // behind the eyes
@@ -170,7 +171,7 @@ export function create(table) {
       const [cx, cy] = toStage([0, 1.4, shown], cam);
       x.strokeStyle = '#fff3a0'; x.lineWidth = 12 * (1 - p); x.lineCap = 'round';
       for (let i = 0; i < 12; i++) {
-        const a = i * Math.PI / 6 + 0.2, r = 25 + p * (i % 2 ? 170 : 100);
+        const a = i * Math.PI / 6 + 0.2, r = 25 + p * (i % 2 ? 170 : 100) * (flash.perfect ? 2 : 1);
         x.beginPath(); x.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); x.lineTo(cx + Math.cos(a) * (r + 45), cy + Math.sin(a) * (r + 45)); x.stroke();
       }
     }
@@ -188,7 +189,7 @@ export function create(table) {
     update(now) {
       clock = now;
       for (const s of [0, 1]) if (isCpu(s)) computer(s, now);
-      const e = tick(g, now, hands);
+      const e = tick(g, now, hands, table.delay);
       if (!e) return;
       if (e.type === 'ready') return newRound();
       if (e.type === 'fight') {
@@ -204,23 +205,27 @@ export function create(table) {
         return table.sound(900, 0.35, 0.15);
       }
       if (e.type === 'block') {
-        flash = { type: 'block', at: now, side: s };
-        if (isCpu(foe) && cpu[foe]) cpu[foe].hit = now + 0.4;
-        say(foe, 'Blocked!', 'Now cut back', 60);
+        if (isCpu(foe) && cpu[foe]) cpu[foe].hit = now + 0.4 / (table.difficulty ?? 1);
+        flash = { type: 'block', at: now, side: s, perfect: e.perfect };
+        if (e.perfect) { table.call('Perfect parry!'); table.shake(); }
+        say(foe, e.perfect ? 'Perfect parry!' : 'Blocked!', 'Now cut back', 60);
         say(s, 'Blocked', 'You are wide open', 40);
         return table.sound(1100, 0.3, 0.1);
       }
       flash = { type: 'hit', at: now, side: s, v: e.v };
-      say(s, 'Hit!', '', 40);
+      if (e.counter) table.call('Counter!');
+      say(s, e.counter ? 'Counter!' : 'Hit!', '', 40);
       say(foe, 'Ouch', '', 150);
       table.shake();
       table.sound(200, 0.4, 0.15);
       if (e.type === 'fell') { table.call(`${nameOf(foe)} fell in!`); table.sound(120, 0.4, 0.5); }
     },
-    result: () => (g.winner === null || g.phase !== 'over' || clock - g.since < 2.6 ? null : { winner: g.winner, text: `${g.rounds[g.winner]} to ${g.rounds[1 - g.winner]}` }),
+    result: () => (g.winner === null || g.phase !== 'over' || clock - g.since < 3.25 ? null : { winner: g.winner, text: `${g.rounds[g.winner]} to ${g.rounds[1 - g.winner]}` }),
     draw(x, now, view) {
       const dt = Math.min(0.1, Math.max(0, now - drawnAt));
       drawnAt = now;
+      // The winning cut and the start of the fall play at 40% speed.
+      if (g.phase === 'over') now -= Math.min(0.65, Math.max(0, now - g.since) * 0.6);
       shown = g.phase === 'ready' ? 0 : shown + (-g.push * STEP - shown) * Math.min(1, dt * 9);
       for (const s of [0, 1]) pose(s, now);
       own.forEach((e, i) => look(e, views[i], now));
@@ -232,6 +237,11 @@ export function create(table) {
         x.translate(-middle, 0); // back to stage units, still clipped to this half
         for (const s of [0, 1]) trailOf(x, i, s, now);
         effects(x, side, cam, middle, now);
+        const left = g.counterUntil[side] - now - table.delay; // time to cut back after a block
+        if (left <= 0 || g.phase !== 'fight') return;
+        x.fillStyle = INK; x.beginPath(); x.roundRect(middle - 150, 790, 300, 84, 24); x.fill();
+        text(x, 'Cut back!', middle, 819, 36);
+        x.fillStyle = COLORS[side]; x.fillRect(middle - 124, 846, 248 * left / 0.95, 12);
       }, views);
       scoreboard(x, g.rounds, [nameOf(0), nameOf(1)]);
       const w = 440 / (EDGE * 2), edge = 800 + g.push * w;

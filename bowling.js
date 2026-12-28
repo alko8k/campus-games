@@ -1,9 +1,9 @@
-import { newGame, roll, score, knock, PINS, FRAMES } from './bowling-rules.js';
+import { newGame, roll, score, knock, hook, path, trick, PINS, FRAMES } from './bowling-rules.js';
 import { split, scoreboard, text, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, eyes, model, paint, point, render } from './world.js';
 
 export const TITLE = 'Bowling';
-export const HOW = 'Tilt to aim, flick hard and straight: only the pocket strikes. Three frames each.';
+export const HOW = 'Tilt to aim, raise or lower the tip to hook, then flick hard and straight. Only the pocket strikes.';
 
 // Metres. The lane runs towards -Z; HW is one rules unit across, END is the front pin (models/bowling.py matches).
 const HW = 0.9, LY = 0.08, END = 4.2, ROW = 0.26, R = 0.15, PH = 0.522;
@@ -13,33 +13,49 @@ const ease = (v) => v * v * (3 - 2 * v);
 const mix = (a, b, k) => a + (b - a) * k;
 const PATIENCE = 12; // seconds to bowl before the ball rolls off by itself
 const RELEASE = 0.34; // seconds of back swing and forward swing before the ball is on the lane
+const CHALLENGES = ['Start wide and hit a pin', 'Hook into the rack', 'Cross the centre line'];
+const LANES = [
+  { name: 'Maple lane', grip: 1, hue: '#f0c682', stripe: '#e2ae68' },
+  { name: 'Ice: gentle hook', grip: 0.58, hue: '#b5edff', stripe: '#96d2e7' },
+  { name: 'Ruby: strong hook', grip: 1.36, hue: '#e79995', stripe: '#ce7375' },
+];
 
 export function create(table) {
   const { isCpu, nameOf, say, hands, views } = table, g = newGame();
+  const stars = [new Set(), new Set()]; // the frames each player landed the trick shot in
   // phase: aim, roll, settle, over
   let cheer = false, push = 0, last = 0, fling = [], phase = 'aim', since = 0, ball = null, shown = [...g.standing], down = [], plan = 0, side = 0;
+  let surface = LANES[0], guides = [], earned = false;
 
   function turn(now) {
-    phase = 'aim'; since = now; ball = null; down = [];
+    phase = 'aim'; since = now; ball = null; down = []; guides = []; earned = false;
+    surface = LANES[g.frame % LANES.length];
+    paint(paint(lane, 'Maple', surface.hue), 'Maple2', surface.stripe);
     side = g.turn; shown = [...g.standing];
     const first = PINS.find((_, i) => shown[i]);
-    plan = first.x + (Math.random() - Math.random()) * 0.36;
+    plan = first.x + (Math.random() - Math.random()) * 0.36 / (table.difficulty ?? 1);
     say(side, 'Your turn', `You have ${PATIENCE} seconds`);
     say(1 - side, 'Wait', `${nameOf(side)}'s turn`);
   }
 
   const aimX = () => clamp(hands[side][0] * 2);
+  const curve = () => (isCpu(side) ? 0 : hook(hands[side][1]) * surface.grip);
 
   function throwBall(s, power, travel, now, x0 = aimX()) {
-    if (phase !== 'aim' || s !== side || (travel && Math.abs(travel[0]) > 0.85)) return;
-    ball = { x0, curve: travel ? travel[0] * 0.7 : 0, power, t0: now, T: 1.7 - power * 0.9 };
+    const flicked = travel && travel[2] !== 0; // a swipe on a touch screen has no forward part, and aims as it goes
+    if (phase !== 'aim' || s !== side || (flicked && Math.abs(travel[0]) > 0.85)) return;
+    // A flick disturbs the aim, so go by the guide from just before it. A crooked flick still drifts off it.
+    const guide = flicked && guides.findLast((v) => v.at <= now - 0.1);
+    ball = { x0: guide ? guide.x : x0, curve: (guide ? guide.curve : curve()) + (flicked ? travel[0] * 0.7 : 0), power, t0: now, T: 1.7 - power * 0.9 };
     phase = 'roll';
     table.sound(150 + power * 100, 0.3, 0.3);
   }
 
   function land(now) {
-    const x = ball.x0 + ball.curve;
+    const x = path(ball.x0, ball.curve, 1);
     down = Math.abs(x) > 1 ? [] : knock(shown, x, table.random, ball.power);
+    earned = g.frame < FRAMES && trick(g.frame, ball, down.length);
+    if (earned) stars[side].add(g.frame);
     const e = roll(g, down);
     phase = 'settle'; since = now;
     cheer = e.type === 'strike' || e.type === 'spare';
@@ -49,7 +65,7 @@ export function create(table) {
       hop: 0.08 + Math.random() * 0.3, spin: (Math.random() - 0.5) * 9, flips: Math.random() < 0.3 ? 1 : 0,
     }));
     const word = e.type === 'strike' ? 'Strike!' : e.type === 'spare' ? 'Spare!' : `${e.count} ${e.count === 1 ? 'pin' : 'pins'}`;
-    table.call(word);
+    table.call(earned ? `${word} Trick shot!` : word);
     say(side, word, `Score ${score(g, side)}`, e.count === 10 ? 80 : 30);
     if (e.count) table.sound(300 + e.count * 40, 0.4, 0.2);
     if (e.count > 6) table.shake();
@@ -58,7 +74,7 @@ export function create(table) {
   const scene = newScene({ focus: [0, 0, -2], reach: 4.6 });
   bay(scene, { deck: false, sea: -0.6, firs: [[-5.4, -9, 0.8], [-8, -11, 1.1], [-3.6, -13, 0.7], [5, -9.5, 0.85], [8, -11, 0.75], [3.4, -14, 0.65]] });
   const place = (part, px, py, pz) => { const o = model('bowling', part); o.position.set(px, py, pz); scene.add(o); return o; };
-  place('Lane', 0, 0, 0);
+  const lane = place('Lane', 0, 0, 0);
   place('Canopy', 0, 0, -(END + 1.3));
   place('Return', -1.75, 0, -0.5);
   const people = [0, 1].map(person);
@@ -90,7 +106,7 @@ export function create(table) {
 
   // Where the ball is once rolling: q is 0 at release and 1 at the front pin, which it reaches at t0 + T as the rules expect.
   function rolling(q) {
-    const u = ball.x0 + ball.curve * Math.min(1.25, q) ** 2, off = unit((Math.abs(u) - 1) / 0.12);
+    const u = path(ball.x0, ball.curve, q), off = unit((Math.abs(u) - 1) / 0.12);
     const z = mix(-0.25, -END, q);
     return [mix(u * HW, Math.sign(u) * 1.1, off), LY + R - off * 0.055, z];
   }
@@ -181,12 +197,16 @@ export function create(table) {
     },
     swing: (s, power, travel, now) => throwBall(s, power, travel, now),
     update(now) {
+      if (phase === 'aim' && !isCpu(side)) {
+        guides.push({ at: now, x: aimX(), curve: curve() });
+        while (guides[0].at < now - 0.25) guides.shift();
+      }
       if (phase === 'aim' && isCpu(side)) {
         table.aim(side, [plan / 2, 0.7, 0.7]);
         if (now - since > 1.2) throwBall(side, 0.55 + Math.random() * 0.4, null, now, clamp(plan));
       } else if (phase === 'aim' && now - since > PATIENCE) throwBall(side, 0, null, now);
       else if (phase === 'roll' && now - ball.t0 >= ball.T) land(now);
-      else if (phase === 'settle' && now - since > 1.1) {
+      else if (phase === 'settle' && now - since > (down.length === 10 ? 2.2 : 1.1)) {
         if (g.winner === null) {
           const tieStarts = g.frame === FRAMES && g.turn === 0 && !g.tie[0].length;
           turn(now);
@@ -202,6 +222,7 @@ export function create(table) {
     draw(x, now, view) {
       const dt = Math.min(0.1, Math.max(0, now - last));
       last = now;
+      if (phase === 'settle' && down.length === 10) now = since + (now - since) / 2; // a strike plays in slow motion
       const t = ball ? now - ball.t0 : 0, q = ball ? Math.max(0, (t - RELEASE) / (ball.T - RELEASE)) : 0;
       const a = bowler(now), up = waiting(now);
       setPins(now);
@@ -221,7 +242,8 @@ export function create(table) {
       dotPaint.color.set(COLORS[side]);
       dots.forEach((d, i) => {
         d.visible = phase === 'aim';
-        d.position.set(aimX() * HW, LY + 0.035, -0.45 - i * 0.33);
+        const along = (i + 1) / dots.length;
+        d.position.set(path(aimX(), curve(), along) * HW, LY + 0.035, mix(-0.25, -END, along));
         d.scale.setScalar(0.034 + 0.008 * Math.sin(now * 7 - i * 0.8));
       });
 
@@ -235,6 +257,10 @@ export function create(table) {
       scoreboard(x, [score(g, 0), score(g, 1)], [nameOf(0), nameOf(1)], g.frame >= FRAMES && (g.winner === null || g.tie[0].length) ? 'Tie' : `${Math.min(g.frame + 1, FRAMES)}/${FRAMES}`);
       x.fillStyle = INK; x.beginPath(); x.roundRect(660, 128, 280, 50, 16); x.fill();
       text(x, `${nameOf(side)}'s turn`, 800, 154, 30, COLORS[side], 'center', 250);
+      for (const s of [0, 1]) text(x, '★'.repeat(stars[s].size), s ? 1000 : 600, 154, 36, COLORS[s]);
+      if (phase !== 'aim') return;
+      x.fillStyle = INK; x.beginPath(); x.roundRect(490, 186, 620, 48, 16); x.fill();
+      text(x, [surface.name, CHALLENGES[g.frame]].filter(Boolean).join('  ★  '), 800, 211, 27, '#fff', 'center', 590);
     },
   };
 }

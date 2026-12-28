@@ -1,9 +1,9 @@
-import { TOP, LIMIT, DIRS, readDir, newRace, start, arrow, flick, late, tick } from './wall-rules.js';
+import { TOP, LIMIT, TIME, QUICK, FALL, DIRS, readDir, newRace, start, arrow, fork, rocks, flick, late, tick } from './wall-rules.js';
 import { split, scoreboard, text, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, eyes, model, paint, point, render, toStage } from './world.js';
 
 export const TITLE = 'Climb the wall';
-export const HOW = 'Flick the way the arrow points, fast, or slip. First to the top wins.';
+export const HOW = 'Flick or swipe the way the arrow points, fast, or slip. A shortcut gains two steps if the next flick is quick.';
 
 const NAME = { up: 'Up', left: 'Left', right: 'Right', down: 'Dip' };
 const TURN = { up: 0, right: 1, down: 2, left: 3 };
@@ -69,15 +69,21 @@ export function create(table) {
       badge.traverse(o => { o.castShadow = o.receiveShadow = false; if (o.isMesh && o.material.name === 'Badge') disc = o.material; });
       own[0].cam.add(badge);
     }
-    return { p, flag, prize, badge, disc, own, cx };
+    const rock = model('bay', 'Rock');
+    rock.userData.only = s;
+    scene.add(rock);
+    return { p, rock, flag, prize, badge, disc, own, cx, dir };
   });
 
+  const pause = () => Math.min(1.4, (0.65 + Math.random() * 0.5) / (table.difficulty ?? 1)); // between the computer's moves
   const cue = s => {
     const d = arrow(g, g.p[s].step);
-    say(s, NAME[d], d === 'down' ? 'Flick down' : `Flick ${d}`);
+    const alt = fork(g, g.p[s]);
+    say(s, NAME[d], alt ? `Or ${alt} for a shortcut` : g.p[s].shortcut ? 'Quick! Two more steps' : `${table.touch?.(s) ? 'Swipe' : 'Flick'} ${d}`);
   };
 
   function finish() {
+    wonAt = clock;
     for (const s of [0, 1]) say(s, s === g.winner ? 'You win!' : 'So close', `${g.p[s].step} to ${g.p[1 - s].step}`, s === g.winner ? 60 : 150);
     table.call(`${nameOf(g.winner)} wins!`);
     table.sound(880, 0.4, 0.4);
@@ -88,12 +94,13 @@ export function create(table) {
     const want = arrow(g, g.p[s].step);
     e ??= flick(g, s, dir, now);
     if (!e) return;
-    reach[s] = { at: now, dir: e === 'slip' ? dir : want };
+    reach[s] = { at: now, dir: dir || want };
     if (e === 'slip') {
       slipped[s] = true;
       say(s, 'Slip!', dir ? 'Wrong way' : 'Too slow', 150);
       table.sound(180, 0.3, 0.2);
     } else {
+      if (e === 'shortcut') { table.call('Shortcut!'); table.shake(); }
       if (e === 'boost') { table.call(`${nameOf(s)} boosts!`); table.shake(); }
       table.sound(e === 'boost' ? 780 : 520 + s * 80, 0.25);
       if (g.winner === null) cue(s);
@@ -112,6 +119,14 @@ export function create(table) {
     for (const [px, py] of [[0, -50], [46, -2], [19, -2], [19, 46], [-19, 46], [-19, -2], [-46, -2]]) x.lineTo(px, py);
     x.fill();
     x.restore();
+  }
+
+  // A loose rock above the climber shakes, then drops towards their eyes, and past them if they have moved on.
+  function drop(s, now) {
+    const { rock, cx, dir } = towers[s], me = g.p[s], t = 1 - (me.rockAt - now) / FALL, fall = Math.max(0, t - 0.5) / 0.5;
+    rock.scale.setScalar(t > 0 && t < 1 && g.winner === null ? 0.4 : 0);
+    rock.position.set(cx - dir * (0.32 - 0.1 * fall) + (fall ? 0 : Math.sin(now * 60) * 0.02), FLOOR + Math.max(0, me.rockStep - 1) * RISE + EYE + 0.7 - 0.85 * fall * fall, 0.25 + fall * 1.1);
+    rock.rotation.set(fall * 3, fall * 2, 0);
   }
 
   // Poses one climber, and their own view. Returns how high they are.
@@ -206,24 +221,37 @@ export function create(table) {
 
   return {
     begin(now) {
+      clock = now;
+      if (g.winner !== null) return;
       start(g, now);
       cpuAt.fill(null);
       for (const s of [0, 1]) cue(s);
       table.call('Climb!');
     },
-    // Touch and mouse have no travel, so where they point is the direction.
-    swing(s, power, travel, now) { move(s, readDir(travel ?? [hands[s][0], hands[s][1], 0]), now); },
+    // A mouse has no travel, so where it points is the direction. A phone must swipe: its taps come with a delay of their own.
+    swing(s, power, travel, now, lag) {
+      if (!travel && lag !== table.delay) return say(s, 'Swipe', 'Follow the arrow');
+      move(s, readDir(travel ?? [hands[s][0], hands[s][1], 0]), now);
+    },
     update(now) {
       clock = now;
+      if (g.winner !== null) return;
+      for (const s of rocks(g, now, table.delay)) {
+        slipped[s] = true;
+        reach[s] = { at: now };
+        say(s, 'Rockfall!', 'Keep climbing', 120);
+        table.sound(120, 0.35, 0.25);
+        table.shake();
+      }
       for (const s of [0, 1]) {
         if (slipped[s] && now >= g.p[s].until) { slipped[s] = false; if (g.winner === null) cue(s); }
         const out = late(g, s, now - table.delay); // online, a flick arrives a moment late
         if (out) move(s, null, now, out);
         if (!isCpu(s)) continue;
-        cpuAt[s] ??= now + 0.65 + Math.random() * 0.5;
+        cpuAt[s] ??= now + pause();
         if (now < cpuAt[s]) continue;
-        cpuAt[s] = now + 0.65 + Math.random() * 0.5;
-        const want = arrow(g, g.p[s].step), bad = Math.random() < 0.08;
+        cpuAt[s] = now + pause();
+        const want = arrow(g, g.p[s].step), bad = Math.random() < 0.08 / (table.difficulty ?? 1);
         const dir = bad ? DIRS[(DIRS.indexOf(want) + 1 + Math.floor(Math.random() * 3)) % 4] : want;
         table.aim(s, [dir === 'left' ? -0.6 : dir === 'right' ? 0.6 : 0, dir === 'down' ? 0.1 : dir === 'up' ? 0.95 : 0.6, 0.6]);
         move(s, dir, now);
@@ -232,12 +260,13 @@ export function create(table) {
       if (e === 'sudden') { table.call('Next step wins!'); for (const s of [0, 1]) say(s, NAME[arrow(g, g.p[s].step)], 'Next step wins', 80); }
       if (e === 'over') finish();
     },
-    result: () => (g.winner === null ? null : { winner: g.winner, text: `${g.p[g.winner].step} steps to ${g.p[1 - g.winner].step}` }),
+    // The winner gets a moment to celebrate first.
+    result: () => (g.winner === null || clock - wonAt < 2.1 ? null : { winner: g.winner, text: `${g.p[g.winner].step} steps to ${g.p[1 - g.winner].step}` }),
     draw(x, now, view) {
       const k = 1 - Math.exp(-Math.min(0.1, now - (last ?? now)) * 12);
       last = now;
-      if (g.winner !== null) wonAt ??= now;
       const high = [0, 1].map(s => climb(s, now, k));
+      for (const s of [0, 1]) drop(s, now);
       sun.target.position.y = (high[0] + high[1]) / 2 + 1;
       sun.position.copy(sun.target.position).add(sunFrom);
       render(scene, views.map(s => towers[s].own[0].cam), now);
@@ -246,8 +275,13 @@ export function create(table) {
         const { badge, own } = towers[s], me = g.p[s], i = views.indexOf(s), mid = views.length > 1 ? 400 + i * 800 : 800;
         const size = views.length > 1 ? 1 : 1.3;
         if (g.winner !== null) {
-          if (g.winner === s) outlined(x, 'Winner!', 0, 190, 72 * size, COLORS[s]);
-          return;
+          if (g.winner !== s) return;
+          const t = now - wonAt; // confetti bursts up, then rains down
+          for (let i = 0; i < 60; i++) {
+            x.fillStyle = [COLORS[s], '#fff', '#7df5ef'][i % 3];
+            x.fillRect(Math.sin(i * 2.4) * (60 + t * 260) * size, 420 - ((i % 7) * 70 + 380) * t + 420 * t * t, 12, 8 + 12 * Math.abs(Math.sin(now * 6 + i)));
+          }
+          return outlined(x, me.step === TOP ? 'Summit!' : 'Winner!', 0, 190, 72 * size, COLORS[s]);
         }
         if (me.step >= TOP) return;
         const [bx, by, m] = toStage(badge.getWorldPosition(spot), own[0].cam), r = 0.155 * m;
@@ -256,9 +290,18 @@ export function create(table) {
           x.lineCap = 'round';
           for (const [color, width] of [[INK, 26], ['#fff', 14]]) {
             x.strokeStyle = color; x.lineWidth = width;
-            x.beginPath(); x.arc(bx - mid, by, r, -Math.PI / 2, (clamp((me.due - now) / 1.5) * 2 - 0.5) * Math.PI); x.stroke();
+            x.beginPath(); x.arc(bx - mid, by, r, -Math.PI / 2, (clamp((me.due - now) / (me.shortcut ? QUICK : TIME)) * 2 - 0.5) * Math.PI); x.stroke();
           }
         }
+        const alt = now >= me.until && fork(g, me);
+        if (alt || me.shortcut) {
+          x.save(); x.translate(0, 830); x.scale(size, size);
+          x.fillStyle = INK; x.beginPath(); x.roundRect(-190, -42, 380, 84, 26); x.fill();
+          text(x, alt ? 'Shortcut' : 'Quick! +2 steps', alt ? -44 : 0, 2, 36, COLORS[s]);
+          if (alt) arrowChip(x, alt, 110, 0, 32);
+          x.restore();
+        }
+        if (me.rockAt > now && me.step === me.rockStep) outlined(x, 'Rock! Move now', 0, 732, 48 * size);
         x.save(); x.translate(0, 134); x.scale(size, size);
         x.fillStyle = 'rgb(16 36 62 / .75)'; x.beginPath(); x.roundRect(-150, 0, 300, 92, 46); x.fill();
         text(x, 'Then', -82, 47, 36);
