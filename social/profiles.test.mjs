@@ -8,3 +8,6 @@ const d = match({ names: ['Cam', 'Cam'], winner: 0, kind: 'sword' }, 4);
 const people = profiles([a,b,c,d]);
 assert.deepEqual(people.map(p => [p.name, p.wins, p.played]), [['Amy',2,3], ['Cam',1,2]]);
 assert.equal(people[0].games.get('pong'), 2);
+assert.deepEqual(people.map(p => [p.streak, p.best]), [[1,1],[1,1]]);
+const [first] = profiles([a,a,a,b,c]);
+assert.deepEqual([first.best, first.streak], [3, 1]);

@@ -7,10 +7,13 @@ export function profiles(records) {
     if (row.names[0] === row.names[1]) continue;
     row.names.forEach((name, side) => {
       if (row.cpu[side]) return;
-      if (!players.has(name)) players.set(name, { name, played: 0, wins: 0, games: new Map() });
+      if (!players.has(name)) players.set(name, { name, played: 0, wins: 0, streak: 0, best: 0, games: new Map() });
       const p = players.get(name);
       p.played++;
-      if (side === row.winner) p.wins++;
+      if (side === row.winner) {
+        p.wins++;
+        p.best = Math.max(p.best, ++p.streak);
+      } else p.streak = 0;
       p.games.set(row.kind, (p.games.get(row.kind) || 0) + 1);
       p.last = row.at;
     });
@@ -29,6 +32,7 @@ export function playerView({ api, log }) {
     const [favorite] = [...p.games].sort((a,b) => b[1] - a[1])[0];
     li.append(element('strong', p.name),
       element('p', p.wins + ' wins · ' + (p.played - p.wins) + ' losses · ' + Math.round(100 * p.wins / p.played) + '% won'),
+      element('p', 'Win streak · ' + p.streak + ' now · ' + p.best + ' best'),
       element('p', 'Most played · ' + (api.games[favorite]?.TITLE || favorite)));
     list.append(li);
   }
