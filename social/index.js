@@ -1,3 +1,4 @@
+import { students } from './student.js';
 import { cardActions } from './card.js';
 import { achievements, badgeView } from './achievements.js';
 import { dailyView } from './daily.js';
@@ -81,6 +82,7 @@ export function install(api) {
     notify: text => { status.textContent = text; },
     clear: refreshRewards,
   };
+  students(club);
   function render() {
     nav.replaceChildren();
     for (const name of pages.keys()) {

@@ -9,3 +9,14 @@ Run `node --test social/*.test.mjs` from the repository root.
 Players groups results by exact nickname. People sharing a nickname on this laptop share a profile. Identical names in one match are excluded from individual stats. These guest profiles are for friendly play, not proof of identity.
 
 Local progress uses the latest 500 retained matches. Clearing history also resets badges and rewards. On install, each result and a reset, the screen can read `api.unlocks(nickname)` when `window` fires `campus-unlocks`. Cosmetic IDs are `star` for one win, `crown` for three consecutive wins and `goose` for three Goose chase matches.
+
+## Student accounts (optional operator setup)
+
+The static site stays playable without a server. Clubhouse → Campus contacts the campus service only after the player asks. It does not use a typed email address as proof of student status.
+
+1. On a Unix host use Node 24.2+ and dedicated private paths **outside the web root**. Run `node social/service.mjs /var/lib/campus/students.sqlite /run/campus/api.sock`. Pre-create both directories. Limit database access to the service and socket access to the service and gateway.
+2. Route the same HTTPS origin's `/campus/` paths through the school's student-only single sign-on gateway to the private socket, keeping paths intact. Configure the gateway to enforce current student membership, drop any incoming `X-Campus-Subject` and set it itself from a stable opaque student ID. Do not expose that header or service directly to clients. Use a dedicated database per campus. Disable cross-origin access and rate-limit at the gateway.
+3. Gate `GET /campus/connect` with interactive sign-in. Require the resulting school session on API requests. Return 401 for expired API sessions. Match the school's session expiration and sign-out policy on shared devices.
+4. Sign in through the Campus tab, return, choose Check sign-in, and register a public nickname. Only a digest of the opaque subject and nickname are stored for an account. Opponents may remain guests. Disconnect only clears this tab's profile. Delete campus profile removes the account, separate from clearing local history.
+
+The included tests use an in-memory database and a simulated gateway. They do not contact an identity provider. No real campus identity provider or deployment is configured in this repository.

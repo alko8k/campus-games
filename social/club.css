@@ -33,3 +33,5 @@
 .cg-club li { padding: 10px 0; border-top: 1px solid #ccd0d1; }
 .cg-club select { font: inherit; font-weight: 700; padding: 8px 12px; border: 1px solid #bac1c7; border-radius: 10px; background: white; color: inherit; }
 .cg-club canvas { width: 100%; display: block; border-radius: 12px; }
+.cg-club input:not([type=checkbox]) { font: inherit; padding: 10px; border: 1px solid #bac1c7; border-radius: 10px; max-width: 100%; margin-right: 8px; }
+.cg-club a { color: #115482; display: inline-block; padding-block: 8px; font-weight: 700; }
