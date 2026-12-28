@@ -180,11 +180,20 @@ export async function start() {
     api.emit('render', { ...snapshot(), result, paused });
   }
 
+  const info = {
+    pong: [75,2], sword:[60,3], hoops:[40,1], bowling:[65,1], boxing:[60,3],
+    longboat:[50,2], geese:[45,2], wall:[35,3], coffee:[45,2], books:[45,1],
+    swatter:[40,1], fishing:[50,2], pizza:[40,2], archery:[45,2], curling:[60,2],
+    defense:[45,3], cleanup:[45,1], plane:[45,2],
+  };
   for (const id in GAMES) {
     const label = document.createElement('label'), input = document.createElement('input'), span = document.createElement('span');
     Object.assign(input, { type: 'radio', name: 'game', value: id, checked: id === kind });
     input.addEventListener('change', () => api.select(id));
     span.textContent = GAMES[id].TITLE;
+    const meta = document.createElement('small'), [seconds, level] = info[id] || [60,2];
+    meta.textContent = '~' + seconds + 's · ' + ['','Easy','Medium','Hard'][level];
+    span.append(meta);
     label.append(input, span);
     $('games').append(label);
   }

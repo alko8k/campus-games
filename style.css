@@ -70,3 +70,7 @@ button:focus-visible, input:focus-visible { outline: 4px solid #2f7de1; outline-
 #ready { background:var(--ink); color:white; border:0; border-radius:14px; padding:14px; margin:12px 20px 0; font-weight:750 }
 #settings fieldset { padding:10px 14px; border:1px solid #b8b9bc; border-radius:12px }
 #settings fieldset label { display:flex; align-items:center; justify-content:space-between; margin:6px 0 }
+#games { display:grid; grid-template-columns:1fr 1fr; gap:6px; max-height:32vh; overflow:auto; padding:5px }
+#games[hidden] { display:none }
+#games span { height:100%; padding:9px 12px; font-size:15px }
+#games small { display:block; font-weight:500; font-size:12px; margin-top:2px }
