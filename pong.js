@@ -1,9 +1,9 @@
-import { newGame, swing, tick, restartPoint, receiver, height, BOUNCE, SERVE } from './pong-rules.js';
-import { scoreboard } from './draw.js';
+import { newGame, swing, tick, restartPoint, receiver, height, across, BOUNCE, SERVE } from './pong-rules.js';
+import { scoreboard, text, INK } from './draw.js';
 import { newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
 
 export const TITLE = 'Ping pong';
-export const HOW = 'One swing, right as the ring closes: early or late loses the point. First to 7, win by 2.';
+export const HOW = 'Tilt to place a shot. Swing once as the ring closes. First to 7, win by 2.';
 export const PRESS = true; // in touch mode, swing on press rather than release
 
 const TOP = 0.76, REACH = [-1.5, 1.5]; // table height, and where each player meets the ball, in metres
@@ -20,23 +20,25 @@ export function create(table) {
 
   function hit(s, power, travel, now, lag) {
     swungAt[s] = now;
-    const e = swing(g, s, power, now, lag);
+    const aim = isCpu(s) ? Math.random() - 0.5 : hands[s][0];
+    const e = swing(g, s, power, now, lag, aim, travel?.[0] ?? 0);
     if (!e) return;
     if (e.type === 'early') { table.call('Too early!'); table.sound(180, 0.3, 0.2); return say(s, 'Too early', 'You lose the point', 150); }
     bounced = false;
     cpuAt = null;
     if (power > 0.6) table.shake();
-    if (e.quality === 'perfect') table.call('Perfect!');
-    say(s, g.ball.out ? 'Too wild' : 'Nice hit', e.quality === 'serve' ? '' : e.quality, 40);
+    if (e.smash) { table.call('Smash!'); table.shake(); }
+    else if (e.quality === 'perfect') table.call('Perfect!');
+    say(s, g.ball.out ? 'Too wild' : Math.abs(g.ball.spin) > 0.1 ? 'Sidespin!' : 'Nice hit', e.quality === 'serve' ? '' : e.quality, 40);
     table.sound(620 + power * 300, 0.4);
   }
 
   function computer(now) {
-    const s = [0, 1].find(isCpu);
+    const s = [0, 1].find(isCpu), skill = table.difficulty ?? 1;
     if (s === undefined) return;
     if (g.phase === 'serve' && g.server === s && now - g.since > 1.3) hit(s, 0.4, null, now, 0);
     else if (g.phase === 'rally' && receiver(g) === s && !g.ball.out) {
-      if (cpuAt === null) cpuAt = Math.random() < 0.06 + g.rally * 0.012 ? Infinity : g.ball.t0 + g.ball.T + (Math.random() - 0.5) * 0.18;
+      if (cpuAt === null) cpuAt = Math.random() < (0.06 + g.rally * 0.012 + Math.abs(g.ball.z1 - g.ball.z0) * 0.08) / skill ? Infinity : g.ball.t0 + g.ball.T + (Math.random() - 0.5) * 0.18 / skill;
       if (now >= cpuAt) hit(s, 0.1 + Math.random() * 0.6, null, now, 0);
     }
   }
@@ -62,6 +64,10 @@ export function create(table) {
   function pose(p, s, now) {
     const arc = Math.sin(Math.min(1, Math.max(0, (now - swungAt[s]) / 0.32)) * Math.PI);
     p.stand(now);
+    if (g.ball) {
+      const progress = Math.max(0, Math.min(1, (now - g.ball.t0) / g.ball.T));
+      p.root.position.z = s === g.ball.from ? g.ball.z0 : g.ball.z0 + (g.ball.z1 - g.ball.z0) * progress;
+    } else p.root.position.z = 0.1;
     p.body.rotation.y = p.head.rotation.y = -arc * 0.35;
     p.head.rotation.x = 0.08;
     p.right.position.set(-0.30 + arc * 0.22, 0.86 + arc * 0.14, 0.30 + arc * 0.24);
@@ -72,7 +78,7 @@ export function create(table) {
 
   function flight(p) {
     const { from, out } = g.ball, a = REACH[from], b = REACH[1 - from];
-    return [a + (b - a) * p, TOP + 0.045 + height(p, out) * 0.62, 0.12 * (from ? 1 - p : p)];
+    return [a + (b - a) * p, TOP + 0.045 + height(p, out) * 0.62, across(g.ball, p)];
   }
 
   return {
@@ -97,7 +103,10 @@ export function create(table) {
       const p = g.ball ? (now - g.ball.t0) / g.ball.T : 0;
       trail.forEach((t, i) => { const q = p - (i + 1) * 0.025; t.visible = !!g.ball && q > 0 && p < 1.6; if (t.visible) t.position.set(...flight(q)); });
       ball.visible = p < 1.6;
-      if (g.ball) ball.position.set(...flight(p));
+      if (g.ball) {
+        ball.position.set(...flight(p));
+        ball.rotation.y = p * g.ball.spin * 120;
+      }
       else ball.position.set(REACH[g.server] * 0.98, TOP + 0.3 + Math.abs(Math.sin(now * 3)) * 0.14, 0.1);
       render(scene, [cam], now);
       if (g.ball && !g.ball.out && p < 1.05) {
@@ -106,6 +115,17 @@ export function create(table) {
         x.strokeStyle = left < 0.12 ? '#fff' : 'rgb(255 255 255 / .75)';
         x.lineWidth = left < 0.12 ? 11 : 6;
         x.beginPath(); x.arc(cx, cy, (0.12 + left * 0.6) * m, 0, 7); x.stroke();
+      }
+      if (g.rally > 1) {
+        x.fillStyle = INK;
+        x.beginPath(); x.roundRect(703, 135, 194, 54, 21); x.fill();
+        text(x, `Rally ${g.rally}`, 800, 163, 32);
+        if (g.rally >= 3 && !g.ball.out) {
+          const cx = receiver(g) ? 1190 : 410;
+          x.fillStyle = '#ffe066';
+          x.beginPath(); x.roundRect(cx - 152, 135, 304, 54, 21); x.fill();
+          text(x, 'Perfect hit to smash', cx, 163, 26, INK);
+        }
       }
       scoreboard(x, g.score, [nameOf(0), nameOf(1)]);
     },

@@ -1,9 +1,9 @@
-import { newGame, roll, score, knock, PINS, FRAMES } from './bowling-rules.js';
+import { newGame, roll, score, knock, hook, path, trick, PINS, FRAMES } from './bowling-rules.js';
 import { scoreboard, text, COLORS } from './draw.js';
 import { THREE, newScene, bay, person, model, paint, point, camera, render } from './world.js';
 
 export const TITLE = 'Bowling';
-export const HOW = 'Tilt to aim, flick hard and straight: only the pocket strikes. Three frames each.';
+export const HOW = 'Tilt to aim. Raise or lower the tip for spin, then flick forward.';
 
 // Metres. The lane runs towards -Z; HW is one rules unit across, END is the front pin (models/bowling.py matches).
 const HW = 0.9, LY = 0.08, END = 4.2, ROW = 0.26, R = 0.15, PH = 0.522;
@@ -16,30 +16,46 @@ const RELEASE = 0.34; // seconds of back swing and forward swing before the ball
 
 export function create(table) {
   const { isCpu, nameOf, say, hands } = table, g = newGame();
+  const challenges = ['Start wide and hit a pin', 'Hook into the rack', 'Cross the center line'];
+  const stars = [new Set(), new Set()];
+  let objective = null, earned = false;
   // phase: aim, roll, settle, over
   let cheer = false, push = 0, last = 0, fling = [], phase = 'aim', since = 0, ball = null, shown = [...g.standing], down = [], plan = 0, side = 0;
 
   function turn(now) {
+    objective = challenges[g.frame];
+    earned = false;
+    surface = lanes[g.frame % lanes.length];
+    for (const [material, key] of boards) material.color.set(surface[key]);
+    guides = [];
     phase = 'aim'; since = now; ball = null; down = [];
     side = g.turn; shown = [...g.standing];
     const first = PINS.find((_, i) => shown[i]);
-    plan = first.x + (Math.random() - Math.random()) * 0.36;
+    plan = first.x + (Math.random() - Math.random()) * 0.36 / (table.difficulty ?? 1);
     say(side, 'Your turn', `You have ${PATIENCE} seconds`);
     say(1 - side, 'Wait', `${nameOf(side)}'s turn`);
   }
 
+  let guides = [];
+  const curve = () => isCpu(side) ? 0 : hook(hands[side][1]) * surface.grip;
   const aimX = () => clamp(hands[side][0] * 2);
 
   function throwBall(s, power, travel, now, x0 = aimX()) {
-    if (phase !== 'aim' || s !== side || (travel && Math.abs(travel[0]) > 0.85)) return;
-    ball = { x0, curve: travel ? travel[0] * 0.7 : 0, power, t0: now, T: 1.7 - power * 0.9 };
+    if (phase !== 'aim' || s !== side || (travel && !table.touch?.(s) && Math.abs(travel[0]) > 0.85)) return;
+    // A flick can disturb the aim. Use the guide from just before release.
+    const guide = !isCpu(side) && travel && !table.touch?.(side) && guides.findLast(v => v.at <= now - 0.1);
+    ball = { x0: guide ? guide.x : x0, curve: guide ? guide.curve : curve(), power, t0: now, T: 1.7 - power * 0.9 };
     phase = 'roll';
     table.sound(150 + power * 100, 0.3, 0.3);
   }
 
   function land(now) {
-    const x = ball.x0 + ball.curve;
+    const x = path(ball.x0, ball.curve, 1);
     down = Math.abs(x) > 1 ? [] : knock(shown, x, Math.random, ball.power);
+    if (objective && trick(g.frame, ball, down.length)) {
+      earned = !stars[side].has(g.frame);
+      stars[side].add(g.frame);
+    }
     const e = roll(g, down);
     phase = 'settle'; since = now;
     cheer = e.type === 'strike' || e.type === 'spare';
@@ -49,7 +65,7 @@ export function create(table) {
       hop: 0.08 + Math.random() * 0.3, spin: (Math.random() - 0.5) * 9, flips: Math.random() < 0.3 ? 1 : 0,
     }));
     const word = e.type === 'strike' ? 'Strike!' : e.type === 'spare' ? 'Spare!' : `${e.count} ${e.count === 1 ? 'pin' : 'pins'}`;
-    table.call(word);
+    table.call(earned ? `${word}  Trick shot!` : word);
     say(side, word, `Score ${score(g, side)}`, e.count === 10 ? 80 : 30);
     if (e.count) table.sound(300 + e.count * 40, 0.4, 0.2);
     if (e.count > 6) table.shake();
@@ -58,7 +74,19 @@ export function create(table) {
   const scene = newScene({ focus: [0, 0, -2], reach: 4.6 }), cam = camera(29, [1.4, 2.4, 5.3], [0, 0.8, -2.4]);
   bay(scene, { deck: false, sea: -0.6, firs: [[-5.4, -9, 0.8], [-8, -11, 1.1], [-3.6, -13, 0.7], [5, -9.5, 0.85], [8, -11, 0.75], [3.4, -14, 0.65]] });
   const place = (part, px, py, pz) => { const o = model('bowling', part); o.position.set(px, py, pz); scene.add(o); return o; };
-  place('Lane', 0, 0, 0);
+  const lanes = [
+    { name: 'Maple', grip: 1, hue: '#f0c682', stripe: '#e2ae68' },
+    { name: 'Ice • gentle spin', grip: 0.58, hue: '#b5edff', stripe: '#96d2e7' },
+    { name: 'Ruby • strong spin', grip: 1.36, hue: '#e79995', stripe: '#ce7375' },
+  ];
+  const lane = place('Lane', 0, 0, 0);
+  const boards = [];
+  lane.traverse(o => {
+    if (!o.isMesh || !['Maple', 'Maple2'].includes(o.material.name)) return;
+    o.material = o.material.clone();
+    boards.push([o.material, o.material.name === 'Maple' ? 'hue' : 'stripe']);
+  });
+  let surface = lanes[0];
   place('Canopy', 0, 0, -(END + 1.3));
   place('Return', -1.75, 0, -0.5);
   const people = [0, 1].map(person);
@@ -86,7 +114,7 @@ export function create(table) {
 
   // Where the ball is once rolling: q is 0 at release and 1 at the front pin, which it reaches at t0 + T as the rules expect.
   function rolling(q) {
-    const u = ball.x0 + ball.curve * Math.min(1.25, q) ** 2, off = unit((Math.abs(u) - 1) / 0.12);
+    const u = path(ball.x0, ball.curve, q), off = unit((Math.abs(u) - 1) / 0.12);
     const z = mix(-0.25, -END, q);
     return [mix(u * HW, Math.sign(u) * 1.1, off), LY + R - off * 0.055, z];
   }
@@ -155,12 +183,16 @@ export function create(table) {
     },
     swing: (s, power, travel, now) => throwBall(s, power, travel, now),
     update(now) {
+      if (phase === 'aim' && !isCpu(side)) {
+        guides.push({ at: now, x: aimX(), curve: curve() });
+        while (guides[0].at < now - 0.25) guides.shift();
+      }
       if (phase === 'aim' && isCpu(side)) {
         table.aim(side, [plan / 2, 0.7, 0.7]);
         if (now - since > 1.2) throwBall(side, 0.55 + Math.random() * 0.4, null, now, clamp(plan));
       } else if (phase === 'aim' && now - since > PATIENCE) throwBall(side, 0, null, now);
       else if (phase === 'roll' && now - ball.t0 >= ball.T) land(now);
-      else if (phase === 'settle' && now - since > 1.1) {
+      else if (phase === 'settle' && now - since > (down.length === 10 ? 2.2 : 1.1)) {
         if (g.winner === null) {
           const tieStarts = g.frame === FRAMES && g.turn === 0 && !g.tie[0].length;
           turn(now);
@@ -176,6 +208,7 @@ export function create(table) {
     draw(x, now) {
       const dt = Math.min(0.1, Math.max(0, now - last));
       last = now;
+      if (phase === 'settle' && down.length === 10) now = since + (now - since) * 0.5;
       const t = ball ? now - ball.t0 : 0, q = ball ? Math.max(0, (t - RELEASE) / (ball.T - RELEASE)) : 0;
       const held = bowler(now);
       waiting(now);
@@ -196,7 +229,8 @@ export function create(table) {
       dotPaint.color.set(COLORS[side]); haloPaint.color.set(COLORS[side]);
       dots.forEach((d, i) => {
         d.visible = phase === 'aim';
-        d.position.set(aimX() * HW, LY + 0.035, -0.45 - i * 0.33);
+        const q = (i + 1) / dots.length;
+        d.position.set(path(aimX(), curve(), q) * HW, LY + 0.035, mix(-0.25, -END, q));
         d.scale.setScalar(0.027 + 0.008 * Math.sin(now * 7 - i * 0.8));
       });
 
@@ -210,7 +244,17 @@ export function create(table) {
       render(scene, [cam], now);
 
       scoreboard(x, [score(g, 0), score(g, 1)], [nameOf(0), nameOf(1)], g.frame >= FRAMES && (g.winner === null || g.tie[0].length) ? 'Tie' : `${Math.min(g.frame + 1, FRAMES)}/${FRAMES}`);
-      text(x, `${nameOf(side)}'s turn`, 300, 160, 34, COLORS[side]);
+      if (objective) {
+        x.fillStyle = '#10243e'; x.beginPath(); x.roundRect(482, 790, 636, 66, 18); x.fill();
+        text(x, earned ? '★  Trick shot!' : `★  ${objective}`, 800, 824, 32, COLORS[side]);
+      }
+      for (const s of [0, 1]) text(x, '★'.repeat(stars[s].size), s ? 1250 : 300, 208, 28, COLORS[s]);
+      x.fillStyle = '#10243e';
+      for (const center of [300, 1250]) {
+        x.beginPath(); x.roundRect(center - 205, 132, 410, 58, 20); x.fill();
+      }
+      text(x, surface.name, 1250, 160, 30, '#fff');
+      text(x, `${nameOf(side)}'s turn`, 300, 160, 34, COLORS[side], 'center', 382);
     },
   };
 }
