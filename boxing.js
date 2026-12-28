@@ -3,8 +3,8 @@ import { scoreboard, text, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
 
 export const TITLE = 'Boxing';
-export const HOW = 'Flick to punch left, middle or right, tilt briefly to dodge. Miss and you are wide open.';
-export const PRESS = true;
+export const HOW = 'Flick up to break a guard. Mix left, middle and right to combo. Tilt briefly to dodge.';
+export const PRESS = false; // Read the full swipe, including upward uppercuts.
 
 const REST = [0, 0.6, 0.8], PUNCHES = [[-1, 0, 0], null, [1, 0, 0]];
 const FLOOR = 0.2, APART = 0.75, BIG = 1.35, KNUCKLES = 0.3 * BIG; // ring canvas height, half the gap, glove size and length
@@ -22,7 +22,7 @@ export function create(table) {
       if (g.nextAt === null && !g.punch[s] && now >= g.freeAt[s] && stamina(g, s, now) < COST) say(s, 'Rest', 'Let the blue bar refill');
       return;
     }
-    thrown[s] = { dir: g.punch[s].dir, at: now };
+    thrown[s] = { ...g.punch[s] };
     table.sound(260 + power * 120, 0.2, 0.06);
     // The computer sees the punch coming and dodges some of them.
     const d = 1 - s;
@@ -40,7 +40,7 @@ export function create(table) {
       if (now < g.open[1 - s]) nextPunch[s] = Math.min(nextPunch[s], now + 0.25);
       if (now >= nextPunch[s]) {
         nextPunch[s] = now + (0.75 + Math.random() * 0.9) / (table.difficulty ?? 1);
-        swing(s, Math.random(), PUNCHES[Math.floor(Math.random() * 3)], now);
+        swing(s, Math.random(), g.guard[1 - s] && Math.random() < 0.5 ? [0, 1, 0] : PUNCHES[Math.floor(Math.random() * 3)], now);
       }
     }
   }
@@ -55,7 +55,7 @@ export function create(table) {
     for (const e of tick(g, hands, now)) {
       const s = e.by, d = 1 - s, w = e.winner;
       if (e.type === 'hit') {
-        hurt[d] = { at: now, dir: e.dir, big: e.power === 2 };
+        hurt[d] = { at: now, dir: e.dir, big: e.power === 2 || e.uppercut, uppercut: e.uppercut };
         if (e.combo > 1) table.call(`${nameOf(s)} • ${e.combo} hit combo!`);
         say(s, e.combo > 1 ? `${e.combo} hit combo` : 'Pow!', e.counter ? 'Counter!' : e.power === 2 ? 'Double!' : e.power < 1 ? 'Guarded' : '', 40);
         say(d, 'Ouch', '', e.power === 2 ? 150 : 80);
@@ -153,6 +153,10 @@ export function create(table) {
     p.root.worldToLocal(aimAt);
     way.copy(aimAt).sub(hand.position).normalize();
     aimAt.addScaledVector(way, -KNUCKLES - 0.16);
+    if (thrown[s].uppercut) {
+      aimAt.y += 0.14;
+      hand.position.y -= Math.sin(Math.max(0, e) * Math.PI) * 0.36;
+    }
     hand.position.lerp(aimAt, e);
     hand.quaternion.slerp(quat.setFromUnitVectors(UP, way), Math.min(1, Math.max(0, e * 1.6)));
     p.body.rotation.y = p.head.rotation.y = e * 0.25;
@@ -218,7 +222,7 @@ export function create(table) {
         if (hit && now - hit.at < 0.4) {
           const [px, py] = toStage(stars[half][foe].position, cams[half], half);
           x.lineJoin = 'round'; x.strokeStyle = INK; x.lineWidth = 10;
-          const word = hit.big ? 'Double!' : 'Pow!', size = hit.big ? 68 : 48;
+          const word = hit.uppercut ? 'Uppercut!' : hit.big ? 'Double!' : 'Pow!', size = hit.big ? 68 : 48;
           text(x, word, px, py - 100, size, INK);
           x.strokeText(word, px, py - 100);
           text(x, word, px, py - 100, size);

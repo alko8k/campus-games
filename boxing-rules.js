@@ -30,7 +30,8 @@ export function punch(g, s, travel, now) {
   if (energy < COST) return false;
   g.energy[s] = energy - COST;
   g.spentAt[s] = now;
-  g.punch[s] = { dir: target(travel), at: now };
+  const uppercut = !!travel && travel[1] > 0.78 && Math.abs(travel[0]) < 0.4;
+  g.punch[s] = { dir: target(travel), at: now, uppercut };
   return true;
 }
 
@@ -67,9 +68,10 @@ export function tick(g, hands, now) {
   const events = [];
   const landing = [0, 1].filter((s) => g.punch[s] && now >= g.punch[s].at + LAND).sort((a, b) => g.punch[a].at - g.punch[b].at);
   for (const s of landing) {
-    const d = 1 - s, { dir } = g.punch[s], power = strength(dir, g.lean[d], g.guard[d]);
+    const d = 1 - s, { dir, uppercut } = g.punch[s];
+    const power = uppercut && !g.lean[d] ? 1.25 : strength(dir, g.lean[d], g.guard[d]);
     g.punch[s] = null;
-    g.freeAt[s] = now + (power ? RECOVER : MISSED);
+    g.freeAt[s] = now + (power ? RECOVER : MISSED) + (uppercut ? 0.28 : 0);
     if (!power) { g.chain[s] = 0; g.open[s] = g.freeAt[s]; events.push({ type: 'miss', by: s, dir }); continue; }
     const counter = now < g.open[d];
     let damage = DAMAGE * power * (counter ? COUNTER : 1);
@@ -86,7 +88,7 @@ export function tick(g, hands, now) {
     g.lastDir[s] = dir;
     damage += Math.max(0, Math.min(2, g.chain[s] - 1)) * 3;
     g.health[d] = Math.max(0, g.health[d] - damage);
-    events.push({ type: 'hit', by: s, dir, power, counter, combo: g.chain[s] });
+    events.push({ type: 'hit', by: s, dir, uppercut, power, counter, combo: g.chain[s] });
     if (!g.health[d] || g.sudden) return [...events, ...endRound(g, s, now)];
   }
   if (!g.sudden && now >= g.ends) {

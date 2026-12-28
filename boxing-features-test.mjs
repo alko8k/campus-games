@@ -24,3 +24,11 @@ import * as rules from './boxing-rules.js';
   assert.equal(strike(3, null), 1);
   assert.equal(strike(5, [1, 0, 0]), 1);
 }
+
+for (const lean of [0, 0.6]) {
+  const g = rules.newGame();
+  rules.punch(g, 0, [0, 1, 0], 0);
+  rules.tick(g, [[0, 1, 0], [lean, 1, 0]], 0.23);
+  assert.equal(g.health[1], lean ? 100 : 85);
+  assert(!rules.punch(g, 0, null, 0.7));
+}
