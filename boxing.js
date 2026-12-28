@@ -15,7 +15,7 @@ export function create(table) {
   const thrown = [null, null], hurt = [null, null], downAt = [null, null];
   const shown = [0, 0], fall = [0, 0]; // for drawing: smoothed lean and knockdown
   const nextPunch = [null, null], dodge = [null, null];
-  let drawnAt = 0;
+  let begun = false, drawnAt = 0;
 
   function swing(s, power, travel, now) {
     if (!punch(g, s, travel, now)) return;
@@ -172,6 +172,13 @@ export function create(table) {
 
   return {
     begin(now) {
+      if (begun) {
+        nextPunch.fill(null);
+        dodge.fill(null);
+        if (g.nextAt === null) table.call(g.sudden ? 'Next hit wins!' : `Round ${g.round}`);
+        return;
+      }
+      begun = true;
       startRound(g, now);
       thrown.fill(null); hurt.fill(null); downAt.fill(null); nextPunch.fill(null); dodge.fill(null); fall.fill(0);
       announce();
@@ -219,7 +226,7 @@ export function create(table) {
         }
       }
       x.fillStyle = INK; x.fillRect(796, visible.T, 8, visible.B - visible.T);
-      const left = Math.max(0, Math.ceil(g.ends - now));
+      const left = begun ? Math.max(0, Math.ceil(g.ends - now)) : ROUND;
       scoreboard(x, g.wins, [nameOf(0), nameOf(1)], g.winner !== null || g.nextAt !== null ? 'End' : g.sudden ? '!' : Math.min(ROUND, left));
       for (const s of [0, 1]) {
         const bar = s ? 880 : 320, w = (400 * g.health[s]) / HEALTH;
