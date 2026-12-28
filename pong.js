@@ -1,5 +1,5 @@
 import { newGame, swing, tick, restartPoint, receiver, height, BOUNCE } from './pong-rules.js';
-import { scoreboard } from './draw.js';
+import { scoreboard, text, INK } from './draw.js';
 import { newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
 
 export const TITLE = 'Ping pong';
@@ -106,6 +106,11 @@ export function create(table) {
         x.strokeStyle = left < 0.12 ? '#fff' : 'rgb(255 255 255 / .75)';
         x.lineWidth = left < 0.12 ? 11 : 6;
         x.beginPath(); x.arc(cx, cy, (0.12 + left * 0.6) * m, 0, 7); x.stroke();
+      }
+      if (g.rally > 1) {
+        x.fillStyle = INK;
+        x.beginPath(); x.roundRect(703, 135, 194, 54, 21); x.fill();
+        text(x, `Rally ${g.rally}`, 800, 163, 32);
       }
       scoreboard(x, g.score, [nameOf(0), nameOf(1)]);
     },
