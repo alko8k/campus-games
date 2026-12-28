@@ -189,6 +189,11 @@ export async function start() {
     $('games').append(label);
   }
 
+  $('random').onclick = () => {
+    const choices = Object.keys(GAMES).filter(id => id !== kind);
+    api.select(choices[Math.floor(Math.random() * choices.length)]);
+  };
+
   // Runs the countdown. A resumed game keeps its score.
   function begin(fresh) {
     if (fresh) { game = null; api.emit('start', snapshot()); }
