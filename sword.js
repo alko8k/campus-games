@@ -74,10 +74,10 @@ export function create(table) {
     if (g.phase !== 'fight') { c.hit = now + 1.2; return; }
     if (now < c.hit) return;
     const ways = Array.from({ length: 8 }, (_, i) => [Math.cos(i * Math.PI / 4), Math.sin(i * Math.PI / 4), 0]);
-    const smart = Math.random() < 0.7, open = ways.filter(v => blocks(v, hands[1 - s]) !== smart);
+    const smart = Math.random() < 0.7 * (table.difficulty ?? 1), open = ways.filter(v => blocks(v, hands[1 - s]) !== smart);
     const list = open.length ? open : ways;
     swing(s, 0.5, list[Math.floor(Math.random() * list.length)], now);
-    c.hit = now + 0.8 + Math.random() * 0.8;
+    c.hit = now + (0.8 + Math.random() * 0.8) / (table.difficulty ?? 1);
   }
 
   function newRound() {
@@ -148,6 +148,7 @@ export function create(table) {
   function trailOf(x, view, s, now) {
     const t = trail[view][s], cam = cams[view], half = view;
     const a = toStage(swords[s].localToWorld(mid.set(0, 0.45, 0)), cam, half), b = toStage(swords[s].localToWorld(tip.set(0, 0.97, 0)), cam, half);
+    if (t.at(-1)?.now === now) return;
     t.push({ a, b, now });
     while (now - t[0].now > 0.12) t.shift();
     for (let i = 1; i < t.length; i++) {
@@ -205,22 +206,30 @@ export function create(table) {
         return table.sound(900, 0.35, 0.15);
       }
       if (e.type === 'block') {
+        if (isCpu(foe)) cpu[foe].hit = now + 0.5 / (table.difficulty ?? 1);
         flash = { type: 'block', at: now, side: s };
-        say(foe, 'Blocked!', 'Now cut back', 60);
+        if (e.perfect) { table.call('Perfect parry!'); table.shake(); }
+        say(foe, e.perfect ? 'Perfect parry!' : 'Blocked!', 'Now cut back', 60);
         say(s, 'Blocked', 'You are wide open', 40);
         return table.sound(1100, 0.3, 0.1);
       }
       flash = { type: 'hit', at: now, side: s, v: e.v };
-      say(s, 'Hit!', '', 40);
+      if (e.counter) table.call('Counter!');
+      say(s, e.counter ? 'Counter!' : 'Hit!', '', 40);
       say(foe, 'Ouch', '', 150);
       table.shake();
       table.sound(200, 0.4, 0.15);
       if (e.type === 'fell') { table.call(`${nameOf(foe)} fell in!`); table.sound(120, 0.4, 0.5); }
     },
-    result: () => (g.winner === null || g.phase !== 'over' || lastNow - g.since < 2.6 ? null : { winner: g.winner, text: `${g.rounds[g.winner]} to ${g.rounds[1 - g.winner]}` }),
+    result: () => (g.winner === null || g.phase !== 'over' || lastNow - g.since < 3.25 ? null : { winner: g.winner, text: `${g.rounds[g.winner]} to ${g.rounds[1 - g.winner]}` }),
     draw(x, now, view) {
       const dt = Math.min(0.1, Math.max(0, now - lastNow));
       lastNow = now;
+      if (g.phase === 'over') {
+        // Hold the winning slash and the early arc of the fall at 40% speed.
+        const elapsed = Math.max(0, now - g.since);
+        now -= Math.min(0.65, elapsed * 0.6);
+      }
       shown = g.phase === 'ready' ? 0 : shown + (-g.push * STEP - shown) * Math.min(1, dt * 9);
       for (const s of [0, 1]) { pose(s, now); aimCamera(s, now); }
       splash(now);
@@ -230,6 +239,13 @@ export function create(table) {
         for (const s of [0, 1]) trailOf(x, side, s, now);
         effects(x, side, now);
       });
+      for (const s of [0, 1]) {
+        const left = g.counterUntil[s] - now;
+        if (left <= 0 || g.phase !== 'fight') continue;
+        const cx = s ? 1200 : 400;
+        x.fillStyle = INK; x.fillRect(cx - 128, 750, 256, 18);
+        x.fillStyle = COLORS[s]; x.fillRect(cx - 124, 754, 248 * left / 0.95, 10);
+      }
       scoreboard(x, g.rounds, [nameOf(0), nameOf(1)]);
       const w = 440 / (EDGE * 2), edge = 800 + g.push * w;
       x.fillStyle = INK; x.beginPath(); x.roundRect(572, 128, 456, 34, 17); x.fill();
