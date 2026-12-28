@@ -33,7 +33,7 @@ export function create(table) {
   function computer(s, now) {
     if (plan[s] === null) {
       const beat = g.beats.find((t, i) => i > g.boats[s].used && t > now + 0.15);
-      if (beat) plan[s] = beat + (Math.random() + Math.random() - 1) * 0.21;
+      if (beat) plan[s] = beat + (Math.random() + Math.random() - 1) * 0.21 / (table.difficulty ?? 1);
     }
     const due = plan[s] !== null && now >= plan[s];
     const wait = plan[s] === null ? 1 : Math.max(0, 1 - (plan[s] - now) * 3);
