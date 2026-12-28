@@ -32,11 +32,11 @@ export function create(table) {
   }
 
   function computer(now) {
-    const s = [0, 1].find(isCpu);
+    const s = [0, 1].find(isCpu), skill = table.difficulty ?? 1;
     if (s === undefined) return;
     if (g.phase === 'serve' && g.server === s && now - g.since > 1.3) hit(s, 0.4, null, now, 0);
     else if (g.phase === 'rally' && receiver(g) === s && !g.ball.out) {
-      if (cpuAt === null) cpuAt = Math.random() < 0.06 + g.rally * 0.012 ? Infinity : g.ball.t0 + g.ball.T + (Math.random() - 0.5) * 0.18;
+      if (cpuAt === null) cpuAt = Math.random() < (0.06 + g.rally * 0.012) / skill ? Infinity : g.ball.t0 + g.ball.T + (Math.random() - 0.5) * 0.18 / skill;
       if (now >= cpuAt) hit(s, 0.1 + Math.random() * 0.6, null, now, 0);
     }
   }
