@@ -2,10 +2,11 @@
 export const PERFECT = 0.07, GOOD = 0.13, LAG = 0.08, LIMIT = 75, GOAL = 110;
 const DRAG = 1.2; // how long a boat takes to lose most of its speed
 
+export const BREAKERS = [26, 54, 82];
 export const interval = elapsed => Math.max(0.52, 0.95 - 0.43 * elapsed / 36);
 
 export const newRace = () => ({
-  boats: [0, 1].map(() => ({ d: 0, v: 0, streak: 0, sync: 0, used: -1, seen: 0 })),
+  boats: [0, 1].map(() => ({ d: 0, breaker: 0, clear: false, crashAt: -10, v: 0, streak: 0, sync: 0, used: -1, seen: 0 })),
   beats: [], last: null, elapsed: 0, winner: null,
 });
 
@@ -35,6 +36,8 @@ export function stroke(g, side, now, lag = LAG) {
   if (off > GOOD + 1e-9) { b.streak = 0; b.v *= 0.5; return 'off'; }
   const perfect = off <= PERFECT + 1e-9;
   b.v += (perfect ? 1.6 : 1.2) * (1 + 0.05 * Math.min(b.streak++, 8));
+  // Time one good stroke in the marked approach to lift the bow over a breaker.
+  if (BREAKERS[b.breaker] - b.d <= 5) b.clear = true;
   if (perfect && ++b.sync % 4 === 0) b.v += 0.24;
   return perfect ? 'perfect' : 'good';
 }
@@ -50,6 +53,11 @@ export function tick(g, now) {
   for (const b of g.boats) {
     b.d += b.v * DRAG * (1 - fade);
     b.v *= fade;
+    if (b.d >= BREAKERS[b.breaker]) {
+      if (!b.clear) { b.v *= 0.45; b.crashAt = now; }
+      b.breaker++;
+      b.clear = false;
+    }
     // A beat that went by without a stroke ends the streak and drags the boat.
     for (; g.beats[b.seen] + GOOD + LAG < now; b.seen++) if (b.used < b.seen) { b.sync = 0; b.streak = 0; b.v *= 0.7; }
   }

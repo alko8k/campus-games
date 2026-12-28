@@ -1,4 +1,4 @@
-import { newRace, start, stroke, tick, GOAL, LIMIT, LAG } from './longboat-rules.js';
+import { newRace, start, stroke, tick, BREAKERS, GOAL, LIMIT, LAG } from './longboat-rules.js';
 import { text, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, model, paint, point, camera, render } from './world.js';
 
@@ -76,6 +76,16 @@ export function create(table) {
   }));
   const drops = [0, 1].map(() => Array.from({ length: 24 }, () => add(noShadow(model('longboat', 'Drop')))));
   const buoys = Array.from({ length: 10 }, () => add(model('longboat', 'Buoy')));
+  const crests = Z.map(z => {
+    const line = add(new THREE.Group(), 0, 0, z);
+    for (let i = -4; i <= 4; i++) {
+      const foam = noShadow(model('longboat', 'Foam'));
+      foam.position.z = i * 0.34;
+      foam.scale.setScalar(1.7);
+      line.add(foam);
+    }
+    return line;
+  });
   const arch = add(model('longboat', 'Arch'));
   // Low islands with firs, far enough back to drift past slowly.
   const islands = [[0, -27, 1], [21, -45, 1.4], [44, -31, 0.8], [63, -55, 1.7], [86, -36, 1.1], [108, -48, 1.3]].map(([at, z, size]) => {
@@ -102,9 +112,13 @@ export function create(table) {
     // Weight of the stroke pose over the live phone pose: in quickly, out gently.
     const w = stroking ? Math.min(1, p * 6, (1 - p) * 3) : 0;
     const surge = rated[s]?.r !== 'off' && since < 0.7 ? Math.sin(since / 0.7 * Math.PI) * 0.3 : 0;
+    const b = g.boats[s], gap = BREAKERS[b.breaker] - b.d;
+    crests[s].visible = gap <= 16;
+    if (crests[s].visible) crests[s].position.set(place(b.d) + 3 + gap, 0.14 + 0.07 * Math.sin(now * 7), Z[s]);
     const at = place(g.boats[s].d) + surge;
     hull.position.set(at, Math.sin(now * 2.3 + s * 2) * 0.035, Z[s]);
     hull.rotation.z = Math.sin(now * 1.7 + s * 3) * 0.012 + surge * 0.1; // bow lifts on a good stroke
+    if (b.clear) hull.rotation.z += 0.1 * (1 - gap / 5);
     hull.rotation.x = Math.sin(now * 1.9 + s) * 0.02;
     swept.setFromAxisAngle(AXIS, 1.85 + 1.9 * Math.min(1, Math.max(0, (p - 0.1) / 0.8))); // blade forward, down, then back
     const beat = Math.max(0, 1 - (now - (g.beats[drummed - 1] ?? -9)) / 0.18);
@@ -163,6 +177,11 @@ export function create(table) {
     x.fillStyle = COLORS[s]; x.beginPath(); x.arc(140, y, 24, 0, 7); x.fill();
     x.strokeStyle = left < 0.15 ? '#fff' : 'rgb(255 255 255 / .7)'; x.lineWidth = left < 0.15 ? 12 : 7;
     x.beginPath(); x.arc(140, y, 40 + Math.min(1, left) * 62, 0, 7); x.stroke();
+    const b = g.boats[s], gap = BREAKERS[b.breaker] - b.d;
+    if (gap <= 5 || now - b.crashAt < 0.7) {
+      x.fillStyle = INK; x.beginPath(); x.roundRect(260, y - 28, 286, 56, 18); x.fill();
+      text(x, now - b.crashAt < 0.7 ? 'Wave hit!' : b.clear ? 'Bow up!' : 'Beat the wave!', 403, y, 30);
+    }
     const r = rated[s];
     if (r && now - r.now < 0.6) {
       const word = r.bonus ? 'Crew boost!' : WORDS[r.r];
@@ -202,7 +221,9 @@ export function create(table) {
     update(now) {
       for (const s of [0, 1]) if (isCpu(s)) computer(s, now);
       for (; g.beats[drummed] <= now; drummed++) table.sound(110, 0.35, 0.09);
-      if (!tick(g, now)) return;
+      const won = tick(g, now);
+      for (const s of [0, 1]) if (g.boats[s].crashAt === now) splashed[s] = now;
+      if (!won) return;
       table.call(`${nameOf(g.winner)} wins!`);
       table.sound(520, 0.3, 0.4);
       table.shake();

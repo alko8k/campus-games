@@ -12,3 +12,16 @@ for (let i = 0; i < 4; i++) {
 }
 rules.stroke(g, 0, g.beats[4] + 0.1, 0);
 assert.equal(g.boats[0].sync, 0);
+
+for (const clear of [true, false]) {
+  const race = rules.newRace();
+  rules.start(race, 0);
+  rules.tick(race, 1);
+  const b = race.boats[0];
+  b.d = rules.BREAKERS[0] - 0.1;
+  b.v = 2;
+  if (clear) rules.stroke(race, 0, 1, 0);
+  rules.tick(race, 1.1);
+  assert.equal(b.breaker, 1);
+  assert.equal(b.crashAt < 0, clear);
+}
