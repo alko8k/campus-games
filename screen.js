@@ -1,3 +1,4 @@
+import { lagEstimate } from './play/inputs.js';
 import { hub } from './play/hub.js';
 import { GAMES } from './games.js';
 import { drawStage } from './draw.js';
@@ -81,11 +82,21 @@ export async function start() {
       if (!m || typeof m !== 'object') return;
       const s = slots.findIndex(p => p?.conn === conn);
       if (s >= 0) slots[s].heard = Date.now();
-      if (m.t === 'ping') conn.send({ t: 'pong' });
+      if (m.t === 'ping') {
+        conn.send({ t: 'pong', at: m.at });
+        if (s >= 0) {
+          slots[s].probe = performance.now();
+          conn.send({ t: 'probe', at: slots[s].probe });
+        }
+      } else if (m.t === 'echo' && s >= 0 && slots[s].probe === m.at && Number.isFinite(m.at)) {
+        const p = slots[s];
+        p.lag = lagEstimate(p.lag, performance.now() - m.at);
+        p.probe = null;
+      }
       else if (m.t === 'join' && s < 0) join(conn, typeof m.seat === 'string' && m.seat.length <= 64 ? m.seat : '', String(m.name ?? '').trim().slice(0, 12));
       else if (m.t === 'mode' && s >= 0) slots[s].touch = m.touch === true;
       else if (m.t === 'aim' && s >= 0 && isDirection(m.d)) targets[s] = m.d;
-      else if (m.t === 'swing' && s >= 0 && Number.isFinite(m.p)) onSwing(s, Math.min(1, Math.max(0, m.p)), isDirection(m.v) ? m.v : null);
+      else if (m.t === 'swing' && s >= 0 && Number.isFinite(m.p)) onSwing(s, Math.min(1, Math.max(0, m.p)), isDirection(m.v) ? m.v : null, (slots[s].lag ?? 0.03) + (slots[s].touch ? 0 : 0.05));
     });
     conn.on('close', () => leave(conn));
   }

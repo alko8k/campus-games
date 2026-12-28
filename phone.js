@@ -57,6 +57,7 @@ export function start(code) {
 
   function onMessage(m) {
     lastHeard = Date.now();
+    if (m.t === 'probe') send({ t: 'echo', at: m.at });
     if (m.t === 'you') {
       side = m.side;
       send({ t: 'mode', touch });
