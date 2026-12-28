@@ -1,3 +1,4 @@
+import { rivalsView } from './rivals.js';
 import { journal, match } from './history.js';
 
 import { element, button } from './ui.js';
@@ -60,6 +61,7 @@ export function install(api) {
   document.body.append(dialog);
   const pages = new Map([['History', historyView]]);
   pages.set('Players', playerView);
+  pages.set('Rivals', rivalsView);
   let selected = 'History';
   const club = {
     api, log, render, pages, dialog,
