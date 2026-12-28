@@ -17,9 +17,16 @@
     <div>
       <h1 id="title">Pick a game</h1>
       <p id="note">Scan with your phone. It becomes your paddle.</p>
-      <ol id="slots"><li></li><li></li></ol>
+      <ol id="slots"><li></li><li></li><li></li><li></li></ol>
+      <div id="series" role="status"></div>
       <fieldset id="games"><legend class="small">Game</legend></fieldset>
       <div id="options">
+        <select id="format" aria-label="Play mode">
+          <option value="duel">Quick match</option><option value="cup">Campus Cup</option>
+          <option value="four">Four-player bracket</option><option value="hill">King of the hill</option>
+          <option value="practice">Practice</option>
+        </select>
+        <button id="resetSeries" hidden>Reset series</button>
         <button id="preview">Preview</button>
         <button id="random">Surprise me</button>
         <select id="level" aria-label="Computer difficulty"><option value="0.7">Easy CPU</option><option value="1" selected>Normal CPU</option><option value="1.3">Hard CPU</option></select>
@@ -43,6 +50,7 @@
     <button id="tap" type="button"><strong id="big">Connecting</strong><span id="sub" role="status"></span></button>
     <div id="quick"><button type="button" id="center">Recenter</button><small id="signal" role="status">Measuring connection…</small><output id="impact"></output></div>
     <button type="button" id="ready" hidden>Ready</button>
+    <div id="picks"></div>
     <output id="guide"></output>
     <details id="settings"><summary>Controller settings</summary>
       <label for="force">Flick needed <output id="felt"></output></label>

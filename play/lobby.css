@@ -18,3 +18,11 @@
   #join { width:36vw; right:8px; top:8px }
   #screen:has(#panel:not([hidden])) #stage { width:46vw; top:18% }
 }
+#series:not(:empty) { margin:12px 0; font-weight:700; line-height:1.6 }
+#series button,#picks button { padding:8px; color:var(--ink); border:1px solid #a3afba; border-radius:10px; background:white; margin:2px }
+#series button:disabled { background:var(--ink); color:white }
+#picks { text-align:center }
+#picks:empty { display:none }
+#pad { grid-template-rows:minmax(180px,1fr) repeat(5,auto) }
+#slots li:nth-child(n+3)::before { background:#94b3d0 }
+#start:disabled { opacity:.55 }

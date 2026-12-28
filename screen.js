@@ -1,5 +1,6 @@
 import { lagEstimate } from './play/inputs.js';
 import { demo } from './play/demo.js';
+import { party } from './play/party.js';
 import { hub } from './play/hub.js';
 import { GAMES } from './games.js';
 import { drawStage } from './draw.js';
@@ -32,7 +33,7 @@ export async function start() {
 
   let preview = null, previewId = 0;
   const reserved = new Map();
-  const slots = [null, null]; // each: { conn, name, heard }
+  const slots = [null, null, null, null]; // each: { conn, name, heard }
   const hands = [[0.3, 0.9, 0.3], [0.3, 0.9, 0.3]], targets = [...hands]; // where each player's phone points
   let kind = 'pong', game = null, countdown = 0, paused = false, clock = 0, last = performance.now();
   let audio, muted = true, callTimer, code, peer, shake = 0;
@@ -53,7 +54,18 @@ export async function start() {
 
   const names = () => [nameOf(0), nameOf(1)];
   const snapshot = () => ({ kind, names: names(), cpu: [isCpu(0), isCpu(1)] });
+  let outcome = null;
+  function reorder(order) {
+    const people = order.map(i => slots[i]);
+    slots.forEach((_,s) => {
+      slots[s] = people[s] || null;
+      if (s < 2) dress(s, outfit(slots[s]?.look, api.unlocks?.(nameOf(s))));
+      send(s, {t:'you', side:s});
+    });
+    api.emit('roster', snapshot());
+  }
   const api = hub({
+    reorder,
     panel: $('options'), games: GAMES, names, table, slots, send, both, render,
     get kind() { return kind; },
     get busy() { return !!playing(); },
@@ -66,6 +78,7 @@ export async function start() {
       render();
     },
   });
+  const series = party(api);
   // ---- phones ----
   function host() {
     const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -109,17 +122,18 @@ export async function start() {
         p.probe = null;
       }
       else if (m.t === 'join' && s < 0) join(conn, typeof m.seat === 'string' && m.seat.length <= 64 ? m.seat : '', String(m.name ?? '').trim().slice(0, 12));
+      else if (m.t === 'pick' && s >= 0) series.pick(s, m.id);
       else if (m.t === 'look' && s >= 0) {
         slots[s].look = m.look;
-        dress(s, outfit(m.look, api.unlocks?.(nameOf(s))));
+        if (s < 2) dress(s, outfit(m.look, api.unlocks?.(nameOf(s))));
       }
       else if (m.t === 'ready' && s >= 0 && !playing()) {
         slots[s].ready = !slots[s].ready;
         render();
       }
       else if (m.t === 'mode' && s >= 0) slots[s].touch = m.touch === true;
-      else if (m.t === 'aim' && s >= 0 && isDirection(m.d)) targets[s] = m.d;
-      else if (m.t === 'swing' && s >= 0 && Number.isFinite(m.p)) onSwing(s, Math.min(1, Math.max(0, m.p)), isDirection(m.v) ? m.v : null, (slots[s].lag ?? 0.03) + (slots[s].touch ? 0 : 0.05));
+      else if (m.t === 'aim' && s >= 0 && s < 2 && isDirection(m.d)) targets[s] = m.d;
+      else if (m.t === 'swing' && s >= 0 && s < 2 && Number.isFinite(m.p)) onSwing(s, Math.min(1, Math.max(0, m.p)), isDirection(m.v) ? m.v : null, (slots[s].lag ?? 0.03) + (slots[s].touch ? 0 : 0.05));
     });
     conn.on('close', () => leave(conn));
   }
@@ -128,12 +142,12 @@ export async function start() {
     const prior = seat ? slots.findIndex(p => p?.seat === seat) : -1;
     const saved = reserved.get(seat);
     const s = prior >= 0 ? prior : saved !== undefined ? saved :
-      slots.findIndex((p, i) => !p && ![...reserved.values()].includes(i));
+      slots.findIndex((p, i) => i < series.capacity && !p && ![...reserved.values()].includes(i));
     if (prior >= 0) {
       const old = slots[s].conn;
       slots[s] = null;
       old.close();
-      if (playing()) paused = true;
+      if (playing() && s < 2) paused = true;
     }
     if (s < 0) return conn.send({ t: 'full' });
     reserved.delete(seat);
@@ -141,17 +155,17 @@ export async function start() {
     conn.send({ t: 'you', side: s });
     api.emit('roster', snapshot());
     if (paused && !reserved.size) begin(false);
-    else if (playing() && !paused) send(s, { t: 'game', press: !!GAMES[kind].PRESS, how: GAMES[kind].HOW });
+    else if (playing() && !paused && s < 2) send(s, { t: 'game', press: !!GAMES[kind].PRESS, how: GAMES[kind].HOW });
     render();
   }
 
   function leave(conn) {
     const s = slots.findIndex(p => p?.conn === conn);
     if (s < 0) return;
-    if (playing() && slots[s].seat) reserved.set(slots[s].seat, s);
+    if (s < 2 && playing() && slots[s].seat) reserved.set(slots[s].seat, s);
     slots[s] = null;
-    dress(s, {});
-    if (playing()) paused = true;
+    if (s < 2) dress(s, {});
+    if (playing() && s < 2) paused = true;
     api.emit('roster', snapshot());
     render();
   }
@@ -164,23 +178,25 @@ export async function start() {
   const playing = () => game && !game.result();
 
   function render() {
-    const result = game?.result(), joined = slots.filter(Boolean).length;
+    const result = outcome, joined = slots.slice(0,2).filter(Boolean).length;
     $('panel').hidden = !!game && !paused && !result;
     $('join').hidden = !!preview || $('panel').hidden;
     $('level').hidden = joined === 2;
     $('menu').hidden = !playing();
     slots.forEach((p, i) => {
       const li = $('slots').children[i];
+      li.hidden = i >= series.capacity && !p;
       li.className = p ? '' : 'empty';
-      li.textContent = p ? p.name + (p.ready ? ' ✓ Ready' : '') : 'Waiting for a phone';
+      li.textContent = p ? (i > 1 ? 'On deck · ' : '') + p.name + (p.ready ? ' ✓ Ready' : '') : 'Waiting for a phone';
     });
     $('options').hidden = $('games').hidden = paused;
-    $('title').textContent = paused ? 'Paused' : result ? `${nameOf(result.winner)} wins` : 'Pick a game';
+    $('title').textContent = paused ? 'Paused' : result ? `${result.names[result.winner]} wins` : 'Pick a game';
     $('note').textContent = paused ? 'A phone dropped out. Scan again to pick up where you left off.'
       : result ? result.text : 'Scan with your phone. It becomes your hand.';
     $('start').textContent = paused ? 'Continue without it' : joined === 2 ? 'Play' : 'Play the computer';
     $('hint').textContent = GAMES[kind].HOW + (joined ? '' : ' No phone? Move the pointer to aim and click to swing.');
-    if (!playing()) slots.forEach((p,s) => send(s, { t: 'guide', how: GAMES[kind].HOW, ready: !!p?.ready }));
+    series.render({result, paused, names:names()});
+    if (!playing()) slots.forEach((p,s) => send(s, { t: 'guide', choices:series.choices(s), how: GAMES[kind].HOW, ready: !!p?.ready }));
     api.emit('render', { ...snapshot(), result, paused });
   }
 
@@ -231,7 +247,12 @@ export async function start() {
   // Runs the countdown. A resumed game keeps its score.
   function begin(fresh) {
     stopPreview();
-    if (fresh) { game = null; api.emit('start', snapshot()); }
+    if (fresh) {
+      outcome = null;
+      series.before();
+      game = null;
+      if (!series.practice) api.emit('start', snapshot());
+    }
     game ??= GAMES[kind].create(table);
     reserved.clear();
     paused = false;
@@ -259,13 +280,15 @@ export async function start() {
     } finally {
       loading = false;
       $('start').disabled = false;
+      if (!playing()) series.render({result:outcome, paused, names:names()});
       $('start').blur();
     }
   });
 
   $('menu').addEventListener('click', () => {
     api.emit('quit', snapshot());
-    game = null;
+    game = outcome = null;
+    countdown = 0;
     reserved.clear();
     paused = false;
     call('');
@@ -300,7 +323,13 @@ export async function start() {
     const result = game.result();
     if (!result) return;
     call('');
-    api.emit('result', { ...snapshot(), ...result });
+    if (series.practice) {
+      game = null;
+      begin(true);
+      return;
+    }
+    outcome = { ...snapshot(), ...result };
+    api.emit('result', outcome);
     render();
     $('start').focus();
   }

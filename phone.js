@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const COLORS = ['#ffc53d', '#ff6f59'];
 
 export function start(code) {
-  let seat = crypto.randomUUID();
+  let seat = Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
   try {
     const key = 'campus-seat-' + code;
     seat = sessionStorage[key] ||= seat;
@@ -94,6 +94,13 @@ export function start(code) {
       $('signal').textContent = (ms < 90 ? 'Good' : ms < 180 ? 'Fair' : 'Slow') + ' · ' + ms + ' ms';
     }
     if (m.t === 'game' || m.t === 'guide') {
+      $('picks').replaceChildren();
+      for (const [id, title] of m.choices || []) {
+        const b = document.createElement('button');
+        b.textContent = title;
+        b.onclick = () => send({ t: 'pick', id });
+        $('picks').append(b);
+      }
       $('ready').hidden = m.t === 'game';
       $('ready').textContent = m.ready ? 'Ready ✓' : 'Ready';
     }
@@ -106,8 +113,8 @@ export function start(code) {
       side = m.side;
       syncLook();
       send({ t: 'mode', touch });
-      $('pad').style.setProperty('--mine', COLORS[side]);
-      say("You're in", 'Watch the big screen');
+      $('pad').style.setProperty('--mine', COLORS[side] || '#b4cce4');
+      say(side > 1 ? 'On deck' : "You're in", 'Watch the big screen');
     } else if (m.t === 'full') { full = true; say('Game is full', 'Tap to try again when someone leaves'); }
     else if (m.t === 'game') { if (samples) tuning(false); swingOnPress = m.press; }
     else if (m.t === 'cal') center();
@@ -140,12 +147,13 @@ export function start(code) {
   $('enter').addEventListener('submit', async e => {
     e.preventDefault();
     // iPhones only show the motion prompt if it is requested first thing in a tap.
-    const asked = window.DeviceOrientationEvent?.requestPermission?.().catch(() => 'denied');
+    const asked = window.campusNative ? null : window.DeviceOrientationEvent?.requestPermission?.().catch(() => 'denied');
     try { localStorage.name = $('name').value; } catch {}
     $('enter').hidden = true;
     $('pad').hidden = false;
     setTouch(false);
-    addEventListener('deviceorientation', onTurn);
+    if (window.campusNative) addEventListener('campusorientation', event => onTurn(event.detail));
+    else addEventListener('deviceorientation', onTurn);
     const allowed = !asked || await asked === 'granted';
     if (!allowed) setTouch(true);
     setTimeout(() => { if (!sawMotion) setTouch(true); }, 1500);
