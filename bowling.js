@@ -1,4 +1,4 @@
-import { newGame, roll, score, knock, hook, path, PINS, FRAMES } from './bowling-rules.js';
+import { newGame, roll, score, knock, hook, path, trick, PINS, FRAMES } from './bowling-rules.js';
 import { scoreboard, text, COLORS } from './draw.js';
 import { THREE, newScene, bay, person, model, paint, point, camera, render } from './world.js';
 
@@ -15,10 +15,15 @@ const RELEASE = 0.34; // seconds of back swing and forward swing before the ball
 
 export function create(table) {
   const { isCpu, nameOf, say, hands } = table, g = newGame();
+  const challenges = ['Start wide and hit a pin', 'Hook into the rack', 'Cross the center line'];
+  const stars = [new Set(), new Set()];
+  let objective = null, earned = false;
   // phase: aim, roll, settle, over
   let cheer = false, push = 0, last = 0, fling = [], phase = 'aim', since = 0, ball = null, shown = [...g.standing], down = [], plan = 0, side = 0;
 
   function turn(now) {
+    objective = challenges[g.frame];
+    earned = false;
     surface = lanes[g.frame % lanes.length];
     for (const [material, key] of boards) material.color.set(surface[key]);
     guides = [];
@@ -46,6 +51,10 @@ export function create(table) {
   function land(now) {
     const x = path(ball.x0, ball.curve, 1);
     down = Math.abs(x) > 1 ? [] : knock(shown, x, Math.random, ball.power);
+    if (objective && trick(g.frame, ball, down.length)) {
+      earned = !stars[side].has(g.frame);
+      stars[side].add(g.frame);
+    }
     const e = roll(g, down);
     phase = 'settle'; since = now;
     cheer = e.type === 'strike' || e.type === 'spare';
@@ -55,7 +64,7 @@ export function create(table) {
       hop: 0.08 + Math.random() * 0.3, spin: (Math.random() - 0.5) * 9, flips: Math.random() < 0.3 ? 1 : 0,
     }));
     const word = e.type === 'strike' ? 'Strike!' : e.type === 'spare' ? 'Spare!' : `${e.count} ${e.count === 1 ? 'pin' : 'pins'}`;
-    table.call(word);
+    table.call(earned ? `${word}  Trick shot!` : word);
     say(side, word, `Score ${score(g, side)}`, e.count === 10 ? 80 : 30);
     if (e.count) table.sound(300 + e.count * 40, 0.4, 0.2);
     if (e.count > 6) table.shake();
@@ -232,6 +241,11 @@ export function create(table) {
       render(scene, [cam], now);
 
       scoreboard(x, [score(g, 0), score(g, 1)], [nameOf(0), nameOf(1)], g.frame >= FRAMES && (g.winner === null || g.tie[0].length) ? 'Tie' : `${Math.min(g.frame + 1, FRAMES)}/${FRAMES}`);
+      if (objective) {
+        x.fillStyle = '#10243e'; x.beginPath(); x.roundRect(482, 790, 636, 66, 18); x.fill();
+        text(x, earned ? '★  Trick shot!' : `★  ${objective}`, 800, 824, 32, COLORS[side]);
+      }
+      for (const s of [0, 1]) text(x, '★'.repeat(stars[s].size), s ? 1250 : 300, 208, 28, COLORS[s]);
       text(x, surface.name, 1250, 160, 30, '#fff');
       text(x, `${nameOf(side)}'s turn`, 300, 160, 34, COLORS[side]);
     },
