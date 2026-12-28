@@ -90,6 +90,10 @@ export function start(code) {
       const ms = Math.round(performance.now() - m.at);
       $('signal').textContent = (ms < 90 ? 'Good' : ms < 180 ? 'Fair' : 'Slow') + ' · ' + ms + ' ms';
     }
+    if (m.t === 'game' || m.t === 'guide') {
+      $('ready').hidden = m.t === 'game';
+      $('ready').textContent = m.ready ? 'Ready ✓' : 'Ready';
+    }
     if (m.how) {
       $('guide').textContent = m.how;
       if (m.t === 'game') $('settings').open = false;
@@ -178,6 +182,7 @@ export function start(code) {
     origin = null;
   });
   $('tap').addEventListener('click', e => { if (e.detail === 0 && touch) sendSwing({ p: 0.5 }); }); // keyboard and switch control
+  $('ready').onclick = () => send({ t: 'ready' });
   $('mode').addEventListener('click', () => setTouch(!touch));
   $('force').addEventListener('input', () => { try { localStorage.flick = $('force').value; } catch {} });
 }

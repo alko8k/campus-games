@@ -46,6 +46,7 @@ export async function start() {
     get busy() { return !!playing(); },
     select(id) {
       if (playing() || !Object.hasOwn(GAMES, id)) return;
+      if (id !== kind) slots.forEach(p => { if (p) p.ready = false; });
       kind = id;
       for (const input of $('games').querySelectorAll('input')) input.checked = input.value === id;
       render();
@@ -94,6 +95,10 @@ export async function start() {
         p.probe = null;
       }
       else if (m.t === 'join' && s < 0) join(conn, typeof m.seat === 'string' && m.seat.length <= 64 ? m.seat : '', String(m.name ?? '').trim().slice(0, 12));
+      else if (m.t === 'ready' && s >= 0 && !playing()) {
+        slots[s].ready = !slots[s].ready;
+        render();
+      }
       else if (m.t === 'mode' && s >= 0) slots[s].touch = m.touch === true;
       else if (m.t === 'aim' && s >= 0 && isDirection(m.d)) targets[s] = m.d;
       else if (m.t === 'swing' && s >= 0 && Number.isFinite(m.p)) onSwing(s, Math.min(1, Math.max(0, m.p)), isDirection(m.v) ? m.v : null, (slots[s].lag ?? 0.03) + (slots[s].touch ? 0 : 0.05));
@@ -146,7 +151,7 @@ export async function start() {
     slots.forEach((p, i) => {
       const li = $('slots').children[i];
       li.className = p ? '' : 'empty';
-      li.textContent = p ? p.name : 'Waiting for a phone';
+      li.textContent = p ? p.name + (p.ready ? ' ✓ Ready' : '') : 'Waiting for a phone';
     });
     $('options').hidden = $('games').hidden = paused;
     $('title').textContent = paused ? 'Paused' : result ? `${nameOf(result.winner)} wins` : 'Pick a game';
@@ -154,7 +159,7 @@ export async function start() {
       : result ? result.text : 'Scan with your phone. It becomes your hand.';
     $('start').textContent = paused ? 'Continue without it' : joined === 2 ? 'Play' : 'Play the computer';
     $('hint').textContent = GAMES[kind].HOW + (joined ? '' : ' No phone? Move the pointer to aim and click to swing.');
-    if (!playing()) both({ t: 'guide', how: GAMES[kind].HOW });
+    if (!playing()) slots.forEach((p,s) => send(s, { t: 'guide', how: GAMES[kind].HOW, ready: !!p?.ready }));
     api.emit('render', { ...snapshot(), result, paused });
   }
 
@@ -173,6 +178,7 @@ export async function start() {
     game ??= GAMES[kind].create(table);
     reserved.clear();
     paused = false;
+    slots.forEach(p => { if (p) p.ready = false; });
     countdown = COUNTDOWN;
     both({ t: 'game', press: !!GAMES[kind].PRESS, how: GAMES[kind].HOW });
     both({ t: 'say', big: 'Get ready', sub: 'Point the top of your phone at the screen' });
