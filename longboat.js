@@ -23,9 +23,10 @@ export function create(table) {
     if (!r) return;
     paddled[s] = now;
     if (r === 'off') splashed[s] = now;
-    rated[s] = { r, now };
+    const bonus = r === 'perfect' && g.boats[s].sync % 4 === 0;
+    rated[s] = { r, now, bonus };
     const buzz = r === 'perfect' && !isCpu(s) ? 40 : 0;
-    if (r !== said[s] || buzz) say(s, WORDS[r], r === 'off' ? 'The boat drags' : 'Keep the rhythm', buzz);
+    if (r !== said[s] || buzz) say(s, bonus ? 'Crew boost!' : WORDS[r], r === 'off' ? 'The boat drags' : 'Keep the rhythm', buzz);
     said[s] = r;
   }
 
@@ -164,10 +165,11 @@ export function create(table) {
     x.beginPath(); x.arc(140, y, 40 + Math.min(1, left) * 62, 0, 7); x.stroke();
     const r = rated[s];
     if (r && now - r.now < 0.6) {
+      const word = r.bonus ? 'Crew boost!' : WORDS[r.r];
       x.strokeStyle = INK; x.lineWidth = 8; x.lineJoin = 'round';
       text(x, '', 0, 0, 44); // sets the font for the outline
-      x.strokeText(WORDS[r.r], 140, y + 82);
-      text(x, WORDS[r.r], 140, y + 82, 44, r.r === 'off' ? '#fff' : COLORS[s]);
+      x.strokeText(word, 140, y + 82);
+      text(x, word, 140, y + 82, 44, r.r === 'off' ? '#fff' : COLORS[s]);
     }
   }
 
@@ -175,6 +177,10 @@ export function create(table) {
     x.fillStyle = INK; x.beginPath(); x.roundRect(300, 30, 1000, 112, 24); x.fill();
     for (const s of [0, 1]) {
       const y = 60 + s * 52, p = Math.min(1, g.boats[s].d / GOAL);
+      for (let i = 0; i < 4; i++) {
+        x.fillStyle = i < g.boats[s].sync % 4 ? COLORS[s] : '#6a7889';
+        x.beginPath(); x.arc(1340 + i * 25, y, 9, 0, Math.PI * 2); x.fill();
+      }
       text(x, nameOf(s), 480, y, 32, '#fff', 'right', 160);
       x.fillStyle = 'rgb(255 255 255 / .2)'; x.beginPath(); x.roundRect(500, y - 9, 680, 18, 9); x.fill();
       x.fillStyle = COLORS[s]; x.beginPath(); x.roundRect(500, y - 9, Math.max(18, 680 * p), 18, 9); x.fill();

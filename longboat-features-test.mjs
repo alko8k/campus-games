@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import * as rules from './longboat-rules.js';
+
+const g = rules.newRace();
+rules.start(g, 0);
+for (let i = 0; i < 4; i++) {
+  const before = g.boats[0].v;
+  rules.stroke(g, 0, g.beats[i], 0);
+  const gained = g.boats[0].v - before;
+  assert(Math.abs(gained - 1.6 * (1 + 0.05 * i) - (i === 3 ? 0.24 : 0)) < 1e-8);
+  rules.tick(g, g.beats[i]);
+}
+rules.stroke(g, 0, g.beats[4] + 0.1, 0);
+assert.equal(g.boats[0].sync, 0);
