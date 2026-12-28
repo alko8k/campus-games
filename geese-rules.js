@@ -20,7 +20,7 @@ export function course(seed) {
   for (let at = 2.5; at < CAP; at += Math.max(0.42, 1 - at * 0.014) * (0.85 + r() * 0.3)) {
     const k = r(), type = k < 0.6 ? 'goose' : k < 0.75 ? 'puddle' : 'coffee';
     const boost = type === 'coffee' && k > 0.88 ? (k > 0.94 ? 'shield' : 'refill') : null;
-    items.push({ at, type, boost, x: r() * 1.7 - 0.85 });
+    items.push({ at, type, boost, giant: type === 'goose' && at > 5 && k < 0.1, x: r() * 1.7 - 0.85 });
   }
   return items;
 }
@@ -39,8 +39,9 @@ export function flick(g, side, t) {
   const i = g.items.findIndex((o, i) => o.type === 'goose' && !p.gone.has(i) && o.at > g.t && o.at - t <= REACH.time && Math.abs(o.x - p.x) < REACH.x);
   if (i < 0) return { type: 'miss', side };
   p.gone.set(i, { how: 'shoo', t });
-  p.points += 2;
-  return { type: 'shoo', side };
+  const points = g.items[i].giant ? 4 : 2;
+  p.points += points;
+  return { type: 'shoo', side, points };
 }
 
 // Moves both players towards target[side] (-1 to 1) and resolves whatever reaches them by time t.
@@ -56,7 +57,7 @@ export function step(g, t, target) {
   for (; g.next < g.items.length && g.items[g.next].at <= t; g.next++) {
     const o = g.items[g.next];
     g.players.forEach((p, side) => {
-      if (p.gone.has(g.next) || Math.abs(o.x - p.x) >= SIZE[o.type]) return;
+      if (p.gone.has(g.next) || Math.abs(o.x - p.x) >= (o.giant ? 0.51 : SIZE[o.type])) return;
       if (o.type === 'goose') {
         if (t < p.safe) return;
         p.hearts--;

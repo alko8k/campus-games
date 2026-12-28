@@ -19,7 +19,7 @@ export function create(table) {
     if (!e) return;
     waved[side] = t;
     if (e.type !== 'shoo') return table.sound(250, 0.15);
-    say(side, 'Shoo!', '+2', 60);
+    say(side, e.points === 4 ? 'Giant shoo!' : 'Shoo!', `+${e.points}`, 60);
     table.sound(760, 0.35, 0.12);
   }
 
@@ -31,7 +31,7 @@ export function create(table) {
     const skill = table.difficulty ?? 1;
     const seen = ahead.filter(o => notes.get(o.i) > 0.15 / skill);
     let to = seen.find(o => o.type === 'coffee')?.x ?? p.x * 0.8;
-    const danger = seen.find(o => o.type === 'goose' && Math.abs(o.x - to) < 0.45);
+    const danger = seen.find(o => o.type === 'goose' && Math.abs(o.x - to) < (o.giant ? 0.6 : 0.45));
     if (danger) to = danger.x + (danger.x > 0 ? -0.6 : 0.6);
     table.aim(side, [to * TILT, Math.sqrt(1 - (to * TILT) ** 2), 0]);
     if (seen.some(o => o.type === 'goose' && o.at - g.t < 0.5 && Math.abs(o.x - p.x) < REACH.x && notes.get(o.i) > 0.55 / skill)) swing(side, 0.5, null, now);
@@ -126,7 +126,7 @@ export function create(table) {
       const { Head, WingL, WingR } = o.userData.parts, angry = ahead < 14;
       let flap = 0.1 + Math.max(0, Math.sin(now * (angry ? 13 : 6) + i)) * (angry ? 1 : 0.25);
       o.rotation.set(0, -item.x * 0.2, Math.sin(now * 8 + i) * 0.09);
-      o.scale.setScalar(1.18);
+      o.scale.setScalar(item.giant ? 2.05 : 1.18);
       Head.rotation.x = angry ? Math.max(0, Math.sin(now * 7 + i * 2)) ** 3 * 0.55 : 0;
       if (shooed !== null) {
         const away = item.x < p.x ? -1 : 1;
@@ -155,7 +155,7 @@ export function create(table) {
     g.items.forEach((o, i) => {
       const soon = o.at - t, ahead = distance(o.at) - run;
       if (p.gone.has(i) || soon <= 0) return;
-      if (o.type === 'goose' && soon < 1.4 && (now * 2 + i) % 2 < 1.2) pin('Honk!', [o.x * X + 0.35, 1.55, -ahead], 46);
+      if (o.type === 'goose' && soon < 1.4 && (now * 2 + i) % 2 < 1.2) pin(o.giant ? 'GIANT • +4' : 'Honk!', [o.x * X + 0.35, o.giant ? 2.55 : 1.55, -ahead], 46);
       if (o.type === 'coffee' && soon < 2 && ahead > 2) pin(o.boost === 'shield' ? 'Shield +1' : o.boost ? 'Refill +1' : '+1', [o.x * X, 1.05, -ahead], 40);
     });
     if (t < p.safe) {

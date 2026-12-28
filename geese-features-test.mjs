@@ -11,3 +11,11 @@ for (const boost of ['shield', 'refill']) {
   rules.step(g, 2, [0, 0]);
   assert.equal(p.hearts, boost === 'shield' ? 3 : 2);
 }
+
+{
+  const g = rules.newGame(1);
+  g.items = [{ type: 'goose', giant: true, at: 1, x: 0.42 }];
+  assert.equal(rules.flick(g, 0, 0.8).points, 4);
+  rules.step(g, 1, [0, 0]);
+  assert.deepEqual(g.players.map(p => p.hearts), [3, 2]);
+}
