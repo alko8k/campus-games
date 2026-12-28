@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { simulate } from '../play.mjs';
+import { rules } from './rules.js';
+const p=rules.player();
+rules.flick(p,0,[0]); rules.flick(p,0.2,[1]);
+rules.step(p,0.4);
+assert.deepEqual(p.pile,[0]);
+p.drop={x:0.6,at:1};
+assert.equal(rules.step(p,1.4),'Toppled!');
+assert.equal(p.pile.length,0);
+simulate(rules);

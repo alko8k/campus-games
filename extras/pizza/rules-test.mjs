@@ -1,0 +1,11 @@
+import assert from 'node:assert/strict';
+import { simulate } from '../play.mjs';
+import { rules, target } from './rules.js';
+const p=rules.player();
+rules.flick(p,0,[0],0.5);
+rules.step(p,2,0,[target(p,2)]);
+assert.equal(p.score,3);
+rules.flick(p,3,[0],0.5);
+rules.step(p,5,0,[-1]);
+assert.equal(p.streak,0);
+simulate(rules);

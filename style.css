@@ -50,11 +50,12 @@ nav { grid-area: nav; display: flex; gap: 8px; justify-content: flex-end; paddin
 #join { grid-area: join; align-self: end; justify-self: center; width: min(32vh, 320px); margin: 16px; background: #fff; padding: 14px; text-align: center; }
 #qr svg { display: block; width: 100%; height: auto; }
 #link { margin-top: 8px; font-size: .875rem; line-height: 1.25; overflow-wrap: anywhere; text-wrap: balance; }
-#strip { grid-area: strip; background: var(--ink); color: #fff; padding: 12px 20px 16px; display: grid; gap: 14px; }
+#strip { grid-area: strip; min-width: 0; grid-template-columns: minmax(0, 1fr); background: var(--ink); color: #fff; padding: 12px 20px 16px; display: grid; gap: 14px; }
 #strip div { display: flex; align-items: center; gap: 16px; }
 #surprise { margin-left: auto; box-shadow: inset 0 0 0 2px #fff; }
 #hint { font-size: clamp(.9rem, 1.9vh, 1.1rem); }
-#games { grid-template-columns: repeat(8, 1fr); gap: 10px; }
+/* One row that slides sideways, with part of the next game showing. The padding leaves room for the raised, picked one. */
+#games { min-width: 0; grid: auto / auto-flow calc((100% - 80px) / 8.5); gap: 10px; overflow-x: auto; padding: 10px 4px 12px; margin: -10px -4px -12px; scrollbar-width: none; }
 #games span { display: block; font-weight: 700; font-size: clamp(.875rem, 1.15vw, 1.1rem); line-height: 1.2; padding-bottom: .4em; text-align: center; white-space: nowrap; border-radius: 4px; overflow: hidden; cursor: pointer; transition: translate .15s; }
 #games img { display: block; width: 100%; height: auto; margin-bottom: .4em; }
 #games input:checked + span { background: var(--me); color: var(--ink); box-shadow: 0 0 0 4px var(--me); translate: 0 -6px; }
@@ -195,6 +196,6 @@ summary { font: var(--display); font-size: 1.3rem; cursor: pointer; min-height: 
   #slab::before { inset: 0; clip-path: none; }
   #screen #modes { grid-template-columns: 1fr 1fr; }
   nav { justify-content: flex-start; padding: 64px 16px 10px; }
-  #games { grid-template-columns: repeat(4, 1fr); }
+  #games { grid-auto-columns: calc((100% - 40px) / 4.5); }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

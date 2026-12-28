@@ -380,7 +380,8 @@ export async function start() {
     $('format').disabled = !!(rival || waiting || playing());
     $('format').querySelector(`[value=${party.format}]`).checked = true;
     $('about').textContent = ABOUT[party.format];
-    $('games').querySelector(`[value=${kind}]`).checked = true;
+    const picked = $('games').querySelector(`[value=${kind}]`);
+    if (!picked.checked) { picked.checked = true; picked.nextSibling.scrollIntoView({ block: 'nearest', inline: 'center' }); }
     $('modes').querySelector(`[value=${mode}]`).checked = true;
     $('title').textContent = paused ? 'Paused' : result ? (!split && won === me ? 'You win' : `${over.names[won]} wins`)
       : rival ? `You and ${rival.name}` : finding ? 'Looking for a player' : dialing ? 'Connecting' : split && party.format !== 'one' ? FORMATS[party.format] : 'Pick a game';
@@ -423,6 +424,7 @@ export async function start() {
       if (box === 'games') span.prepend(Object.assign(new Image(480, 270), { src: `art/${id}.webp`, alt: '' }));
       label.append(input, span);
       $(box).append(label);
+      if (box === 'games') input.addEventListener('focus', () => span.scrollIntoView({ block: 'nearest', inline: 'center' }));
     }
   }
   choices('games', Object.fromEntries(Object.entries(GAMES).map(([id, g]) => [id, g.TITLE])), kind, choose);
