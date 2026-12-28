@@ -19,7 +19,8 @@ export function course(seed) {
   const r = random(seed), items = [];
   for (let at = 2.5; at < CAP; at += Math.max(0.42, 1 - at * 0.014) * (0.85 + r() * 0.3)) {
     const k = r(), type = k < 0.6 ? 'goose' : k < 0.75 ? 'puddle' : 'coffee';
-    items.push({ at, type, x: r() * 1.7 - 0.85 });
+    const boost = type === 'coffee' && k > 0.88 ? (k > 0.94 ? 'shield' : 'refill') : null;
+    items.push({ at, type, boost, x: r() * 1.7 - 0.85 });
   }
   return items;
 }
@@ -61,9 +62,13 @@ export function step(g, t, target) {
         p.hearts--;
         p.safe = t + SAFE;
       } else if (o.type === 'puddle') p.slow = t + SLOW;
-      else p.points++;
+      else {
+        p.points++;
+        if (o.boost === 'shield') p.safe = Math.max(p.safe, t + 2.5);
+        if (o.boost === 'refill') { p.ready = t; p.slow = t; }
+      }
       p.gone.set(g.next, { how: o.type, t });
-      events.push({ type: o.type, side });
+      events.push({ type: o.type, side, boost: o.boost });
     });
   }
   const [a, b] = g.players, out = !a.hearts || !b.hearts, diff = total(a) - total(b);

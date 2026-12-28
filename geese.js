@@ -122,7 +122,7 @@ export function create(table) {
       o.visible = true;
       o.position.set(item.x * X, 0, -ahead);
       if (item.type === 'puddle') return o.position.y = 0.005;
-      if (item.type === 'coffee') { o.position.y = 0.22 + Math.sin(now * 5 + i) * 0.08; o.scale.setScalar(1.3); o.rotation.set(0, now * 2 + i, 0.12); return; }
+      if (item.type === 'coffee') { o.position.y = 0.22 + Math.sin(now * 5 + i) * 0.08; o.scale.setScalar(item.boost ? 1.7 : 1.3); o.rotation.set(0, now * 2 + i, 0.12); return; }
       const { Head, WingL, WingR } = o.userData.parts, angry = ahead < 14;
       let flap = 0.1 + Math.max(0, Math.sin(now * (angry ? 13 : 6) + i)) * (angry ? 1 : 0.25);
       o.rotation.set(0, -item.x * 0.2, Math.sin(now * 8 + i) * 0.09);
@@ -156,8 +156,12 @@ export function create(table) {
       const soon = o.at - t, ahead = distance(o.at) - run;
       if (p.gone.has(i) || soon <= 0) return;
       if (o.type === 'goose' && soon < 1.4 && (now * 2 + i) % 2 < 1.2) pin('Honk!', [o.x * X + 0.35, 1.55, -ahead], 46);
-      if (o.type === 'coffee' && soon < 2 && ahead > 2) pin('+1', [o.x * X, 1.05, -ahead], 40);
+      if (o.type === 'coffee' && soon < 2 && ahead > 2) pin(o.boost === 'shield' ? 'Shield +1' : o.boost ? 'Refill +1' : '+1', [o.x * X, 1.05, -ahead], 40);
     });
+    if (t < p.safe) {
+      x.fillStyle = INK; x.beginPath(); x.roundRect(-110, 768, 220, 46, 18); x.fill();
+      text(x, `Safe ${(p.safe - t).toFixed(1)}s`, 0, 792, 28, '#7df5ef');
+    }
     if (t < p.slow) pin('Splash! Slow feet', [p.x * X, 2.15, 0], 34);
     for (let i = 0; i < 3; i++) heart(x, (i - 1) * 62, 166, i < p.hearts);
     const full = Math.min(1, 1 - (p.ready - t) / RECHARGE);
@@ -179,7 +183,7 @@ export function create(table) {
       for (const s of [0, 1]) if (isCpu(s)) computer(s, now);
       for (const e of step(g, t, [0, 1].map(s => hands[s][0] / TILT))) {
         if (e.type === 'goose') { hitAt[e.side] = t; say(e.side, 'Honk!', `Hearts left: ${g.players[e.side].hearts}`, 200); table.sound(180, 0.4, 0.25); table.shake(); }
-        else if (e.type === 'coffee') { say(e.side, 'Coffee! +1', '', 30); table.sound(900, 0.3); }
+        else if (e.type === 'coffee') { say(e.side, 'Coffee! +1', e.boost === 'shield' ? 'Shield for 2.5s' : e.boost ? 'Ready to shoo!' : '', 30); table.sound(900, 0.3); }
         else if (e.type === 'puddle') table.sound(300, 0.2);
         else for (const s of [0, 1]) say(s, s === e.side ? 'You win!' : 'So close', `${total(g.players[s])} to ${total(g.players[1 - s])}`, s === e.side ? 60 : 150);
       }
