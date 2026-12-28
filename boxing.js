@@ -1,4 +1,4 @@
-import { newGame, startRound, punch, tick, LAND, RECOVER, HEALTH, ROUND } from './boxing-rules.js';
+import { newGame, stamina, COST, startRound, punch, tick, LAND, RECOVER, HEALTH, ROUND } from './boxing-rules.js';
 import { scoreboard, text, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, model, paint, point, camera, render, toStage } from './world.js';
 
@@ -18,7 +18,10 @@ export function create(table) {
   let begun = false, drawnAt = 0;
 
   function swing(s, power, travel, now) {
-    if (!punch(g, s, travel, now)) return;
+    if (!punch(g, s, travel, now)) {
+      if (g.nextAt === null && !g.punch[s] && now >= g.freeAt[s] && stamina(g, s, now) < COST) say(s, 'Rest', 'Let the blue bar refill');
+      return;
+    }
     thrown[s] = { dir: g.punch[s].dir, at: now };
     table.sound(260 + power * 120, 0.2, 0.06);
     // The computer sees the punch coming and dodges some of them.
@@ -231,6 +234,10 @@ export function create(table) {
       for (const s of [0, 1]) {
         const bar = s ? 880 : 320, w = (400 * g.health[s]) / HEALTH;
         x.fillStyle = INK; x.beginPath(); x.roundRect(bar - 5, 127, 410, 40, 14); x.fill();
+        const energy = stamina(g, s, now);
+        x.fillStyle = INK; x.fillRect(bar - 5, 171, 410, 17);
+        x.fillStyle = energy >= COST ? '#74e7ff' : '#ff735d';
+        x.fillRect(s ? bar : bar + 400 - energy * 4, 174, energy * 4, 11);
         x.fillStyle = COLORS[s]; x.fillRect(s ? bar : bar + 400 - w, 132, w, 30);
       }
     },

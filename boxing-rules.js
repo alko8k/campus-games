@@ -13,14 +13,22 @@ export function newGame() {
 
 export function startRound(g, now) {
   Object.assign(g, {
+    energy: [100, 100], spentAt: [now, now],
     health: [HEALTH, HEALTH], ends: now + ROUND, sudden: false, nextAt: null,
     punch: [null, null], freeAt: [now, now], lean: [0, 0], leanSince: [null, null], wobbleUntil: [now, now], guard: [false, false],
     open: [now, now], restUntil: [now, now], blocks: [0, 0], blockedAt: [now, now],
   });
 }
 
+export const COST = 25;
+export const stamina = (g, s, now) => Math.min(100, g.energy[s] + Math.max(0, now - g.spentAt[s]) * 20);
+
 export function punch(g, s, travel, now) {
   if (g.winner !== null || g.nextAt !== null || g.punch[s] || now < g.freeAt[s]) return false;
+  const energy = stamina(g, s, now);
+  if (energy < COST) return false;
+  g.energy[s] = energy - COST;
+  g.spentAt[s] = now;
   g.punch[s] = { dir: target(travel), at: now };
   return true;
 }
