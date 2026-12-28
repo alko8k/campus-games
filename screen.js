@@ -254,6 +254,7 @@ export async function start() {
     $('menu').textContent = playing() ? (match ? 'Give up' : 'Quit game') : 'Leave';
     slots.forEach((p, i) => {
       const li = $('slots').children[i];
+      li.dataset.side = rival ? (i ? 1 - me : me) : i;
       li.className = p ? '' : 'empty';
       li.textContent = p ? p.name : 'Waiting for a phone';
     });

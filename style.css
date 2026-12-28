@@ -18,7 +18,7 @@ button:focus-visible, input:focus-visible { outline: 4px solid #2f7de1; outline-
 #slots { list-style: none; padding: 0; margin-bottom: 1.4em; display: grid; gap: 8px; }
 #slots li { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 1.15rem; }
 #slots li::before { content: ""; width: 26px; height: 26px; border-radius: 50%; background: var(--p0); flex: none; }
-#slots li + li::before { background: var(--p1); }
+#slots li[data-side="1"]::before { background: var(--p1); }
 #slots li.empty { font-weight: 400; }
 #slots li.empty::before { background: none; border: 3px dashed #6b7a8d; }
 .pick { border: 0; padding: 0; margin-bottom: 1.4em; display: flex; flex-wrap: wrap; gap: 8px; }
