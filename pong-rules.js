@@ -21,7 +21,7 @@ function launch(g, side, power, now, quality, out, aim, brush) {
 }
 
 export function swing(g, side, power, now, lag = LAG, aim = 0, brush = 0) {
-  if (g.phase === 'serve') return side === g.server ? launch(g, side, power * 0.6, now, 'serve', false, aim) : null;
+  if (g.phase === 'serve') return side === g.server ? launch(g, side, power * 0.6, now, 'serve', false, aim, brush) : null;
   if (g.phase !== 'rally' || receiver(g) !== side || g.ball.out || g.ball.missed) return null;
   const off = now - lag - (g.ball.t0 + g.ball.T);
   if (off < -BACKSWING || off > WINDOW) return null;
