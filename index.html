@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Campus Games</title>
+<link rel="preload" href="fonts/rubik-latin-900-italic.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -12,32 +13,101 @@
   <p id="call" role="status"></p>
   <button id="menu" type="button" hidden>Quit game</button>
   <button id="sound" type="button" aria-pressed="false">Sound off</button>
+  <ul id="invites" aria-label="Game invites" aria-live="polite"></ul>
   <section id="panel" aria-labelledby="title">
-    <div>
+    <div id="slab">
+      <p id="brand">Campus Games</p>
       <h1 id="title">Pick a game</h1>
-      <p id="note">Scan with your phone. It becomes your paddle.</p>
-      <ol id="slots"><li></li><li></li></ol>
-      <fieldset id="games"><legend class="small">Game</legend></fieldset>
+      <p id="note">Scan with your phone. It becomes your hand.</p>
+      <p id="points" role="status" hidden></p>
+      <ol id="slots"><li></li><li></li><li></li><li></li></ol>
+      <fieldset id="modes"><legend class="sr">Who to play</legend></fieldset>
+      <input id="invite" class="field" aria-label="Link for your friend" readonly hidden>
       <button id="start">Start</button>
-      <p id="hint" class="small"></p>
     </div>
-    <div id="join"><div id="qr"></div><p id="link" class="small"></p></div>
+    <div id="join"><div id="qr"></div><p id="link"></p></div>
+    <nav><button id="me" type="button">Create your player</button><button id="ranks" type="button">Leaderboard</button><button id="more" type="button">Options</button></nav>
+    <div id="strip">
+      <div><p id="hint"></p><button id="surprise" type="button">Surprise me</button></div>
+      <fieldset id="games"><legend class="sr">Game</legend></fieldset>
+    </div>
   </section>
+  <dialog id="people" aria-labelledby="people-title">
+    <button class="close" type="button" aria-label="Close">Close</button>
+    <h2 id="people-title">You and your friends</h2>
+    <form id="sign-up">
+      <label for="player-name">Your name</label>
+      <input id="player-name" class="field" maxlength="12" autocomplete="nickname" required>
+      <button>Create your player</button>
+      <p>Your player lives in this browser. Friends and the leaderboard see this name.</p>
+    </form>
+    <div id="mine" hidden>
+      <p>Your friend code <strong id="my-code"></strong></p>
+      <p id="my-score"></p>
+      <form id="add">
+        <label for="friend-code">Add a friend by their code</label>
+        <input id="friend-code" class="field" maxlength="6" autocomplete="off" autocapitalize="characters" required>
+        <button>Add friend</button>
+      </form>
+      <ul id="asks" class="rows" aria-label="Friend requests"></ul>
+      <ul id="friends" class="rows" aria-label="Friends"></ul>
+    </div>
+    <p id="social-note" role="status"></p>
+    <details id="local">
+      <summary>On this laptop</summary>
+      <p id="daily"></p>
+      <button id="daily-pick" class="quiet" type="button">Pick it</button>
+      <ul id="badges" class="rows" aria-label="Badges"></ul>
+      <p>Badges unlock a star pin, a crown and a goose hat for your phone's player.</p>
+      <ol id="recent" class="rows" aria-label="Recent matches"></ol>
+      <label><input id="keep" type="checkbox"> Keep these after this tab closes</label>
+      <button id="forget" class="quiet" type="button">Clear all</button>
+    </details>
+  </dialog>
+  <dialog id="board" aria-labelledby="board-title">
+    <button class="close" type="button" aria-label="Close">Close</button>
+    <h2 id="board-title">Leaderboard</h2>
+    <p id="board-note" role="status"></p>
+    <ol id="top" class="rows"></ol>
+  </dialog>
+  <dialog id="options" aria-labelledby="options-title">
+    <button class="close" type="button" aria-label="Close">Close</button>
+    <h2 id="options-title">Options</h2>
+    <fieldset id="format"><legend>On one laptop</legend></fieldset>
+    <p id="about"></p>
+    <fieldset id="level"><legend>Computer player</legend></fieldset>
+    <fieldset id="graphics"><legend>Graphics</legend></fieldset>
+  </dialog>
+</main>
+<main id="laptop" hidden>
+  <h1>Open this on a laptop</h1>
+  <p>Your friend wants to play. Open the same link on your laptop, and this phone becomes your hand.</p>
 </main>
 <main id="phone" hidden>
   <form id="enter">
     <h1>Your phone is your hand</h1>
     <label for="name">Your name</label>
-    <input id="name" maxlength="12" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" required>
+    <input id="name" class="field" maxlength="12" autocomplete="nickname" autocapitalize="words" enterkeyhint="go" required>
     <button>Join</button>
-    <p class="small">Allow motion access when your phone asks. Small flicks are enough, so hold on tight.</p>
+    <p>Allow motion access when your phone asks. Small flicks are enough, so hold on tight.</p>
   </form>
   <div id="pad" hidden>
-    <button id="tap" type="button"><strong id="big">Connecting</strong><span id="sub" role="status"></span></button>
+    <button id="tap" type="button"><strong id="big">Connecting</strong><span id="sub" role="status"></span><span id="guide"></span></button>
+    <div id="picks"></div>
+    <div id="quick"><button id="center" type="button">Recenter</button><output id="impact"></output><small id="signal"></small></div>
     <div id="settings">
-      <label for="force">Flick needed <output id="felt"></output></label>
-      <input id="force" type="range" min="3" max="14" step="0.5">
-      <button id="mode" type="button"></button>
+      <details name="more">
+        <summary>Controls</summary>
+        <label for="force">Flick needed</label>
+        <input id="force" type="range" min="3" max="14" step="0.5">
+        <button id="tune" type="button">Set it with three flicks</button>
+        <button id="mode" type="button"></button>
+        <button id="lefty" type="button" aria-pressed="false">Left-handed layout</button>
+      </details>
+      <details name="more">
+        <summary>My player</summary>
+        <div id="closet"></div>
+      </details>
     </div>
   </div>
 </main>

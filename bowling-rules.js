@@ -1,19 +1,31 @@
 // Lane units: x runs -1 to 1 across the lane, pins sit in four rows 0.3 apart.
 export const FRAMES = 3;
 export const PINS = [0, 1, 2, 3].flatMap((row) => Array.from({ length: row + 1 }, (_, k) => ({ row, x: (k - row / 2) * 0.3 })));
-const REACH = 0.14, CHAIN = 0.83; // tuned so a centre hit strikes about one time in three
+const POCKET = 0.07; // how close to the head pin a ball must be to scatter the rack properly
 
-// Which pins fall, front first. `standing` is ten booleans, x is where the ball arrives.
-export function knock(standing, x, rand) {
-  const down = [];
+// Which pins fall, front first. `standing` is ten booleans, x is where the ball arrives, power 0 to 1.
+export function knock(standing, x, rand, power = 0.5) {
+  const down = [], reach = 0.11 + 0.035 * power;
+  const chain = (0.56 + 0.25 * power) * (standing[0] && Math.abs(x) > POCKET ? 0.8 : 1);
   PINS.forEach((p, i) => {
     if (!standing[i]) return;
-    const ball = Math.abs(p.x - x) < REACH + (rand() - 0.5) * 0.06;
+    const ball = Math.abs(p.x - x) < reach + (rand() - 0.5) * 0.06;
     // Each fallen neighbour in the row ahead gets its own chance to take this pin with it.
-    const domino = down.some((j) => PINS[j].row === p.row - 1 && Math.abs(PINS[j].x - p.x) < 0.2 && rand() < CHAIN);
+    const domino = down.some((j) => PINS[j].row === p.row - 1 && Math.abs(PINS[j].x - p.x) < 0.2 && rand() < chain);
     if (ball || domino) down.push(i);
   });
   return down;
+}
+
+// Match the visible guide. Level gives a straight roll, raising the tip hooks left, lowering it hooks right.
+export const hook = up => Math.max(-0.48, Math.min(0.48, (0.5 - up) * 1.1));
+export const path = (x, curve, q) => x + curve * Math.min(1.25, q) ** 2;
+
+export function trick(frame, ball, count) {
+  if (!count) return false;
+  if (frame === 0) return Math.abs(ball.x0) >= 0.32;
+  if (frame === 1) return Math.abs(ball.curve) >= 0.2;
+  return ball.x0 * path(ball.x0, ball.curve, 1) < 0;
 }
 
 export const rack = () => Array(10).fill(true);

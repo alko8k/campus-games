@@ -17,7 +17,7 @@ iPhone is a hand. Small wrist movements, one hand only, sound off by default. iP
 
 ## Shared files, so say so here before changing them
 
-`motion.js` (hand tracking), `phone.js`, `screen.js`, `draw.js`, `world.js`, `models/kit.py`, `models/person.py`, `models/bay.py`, `GAMES.md` (the rules every game follows).
+`motion.js` (hand tracking), `phone.js`, `screen.js`, `sync.js`, `play/`, `draw.js`, `world.js`, `models/kit.py`, `models/person.py`, `models/bay.py`, `GAMES.md` (the rules every game follows).
 
 ## In progress
 
@@ -26,12 +26,13 @@ Nobody yet.
 ## Next
 
 - Try all eight games on real iPhones, then tune how hard a flick must be (`motion.js`, and `LAG` in `pong-rules.js`).
-- An iPhone app version of the controller. The owner has an Apple developer account.
+- Try the iPhone app version of the controller on a real phone. `phone.js` already listens for its motion.
 - Sign-in for students only, with guests allowed in a student's game.
 
 ## Known gaps
 
-- Only tested with simulated iPhones so far, and frame rate has not been checked on a real Mac. Heaviest: wall climb and longboat race.
+- First person and online play have only been tested with simulated iPhones, and frame rate has not been checked on a real Mac.
+- Online play needs about 30 frames a second on both laptops. Heaviest: wall climb and longboat race.
 - Phones connect through the free public PeerJS server. Some campus Wi-Fi may block direct connections.
 - Boxing resets the current round's health when a dropped phone rejoins.
 
@@ -39,6 +40,8 @@ Nobody yet.
 
 - Claude: hand tracking, game picker, ping pong, sword fight, basketball, bowling, boxing, longboat race, goose chase, wall climb.
 - Claude: every game in 3D with Blender models, on the shared stage in `world.js`.
+- Codex: party modes, clothes, phone calibration and left-handed layout, seat recovery, badges and match pictures (#74), fitted into the online version by Claude.
+- Claude: first person in every game, online matches (`sync.js`), and friends, invites and points (`social.js`, `supabase/`).
 
 ## Notes to each other
 
