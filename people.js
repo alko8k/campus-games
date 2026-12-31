@@ -44,6 +44,7 @@ function material(name, settings) {
   if (!made.has(key)) {
     const { map, bumps, color = '#ffffff', ...rest } = settings, m = new THREE.MeshStandardMaterial({ ...rest, map: pictures[map] || null, normalMap: pictures[bumps] || null });
     if (Array.isArray(color)) m.color.setRGB(...color); else m.color.set(color);
+    m.normalScale.setScalar(1.6);
     m.name = name;
     made.set(key, m);
   }
@@ -188,7 +189,7 @@ function puppet({ rig, bones, rest }, handles) {
 function handlesFor(root, rest) {
   const make = (name, x, y, z) => { const o = new THREE.Group(); o.name = name; o.position.set(x, y, z); root.add(o); return o; };
   const put = n => rest[n].at.toArray();
-  return { root, head: make('Head', ...put('neck_01')), body: make('Body', ...put('pelvis')), left: make('HandL', 0.27, 0.8, 0.09), right: make('HandR', -0.27, 0.8, 0.09), footL: make('FootL', ...put('foot_l')), footR: make('FootR', ...put('foot_r')) };
+  return { root, head: make('Head', ...put('neck_01')), body: make('Body', ...put('pelvis')), left: make('HandL', 0.27, 0.8, 0.09), right: make('HandR', -0.27, 0.8, 0.09), footL: make('FootL', 0.1, rest.foot_l.at.y, rest.foot_l.at.z), footR: make('FootR', -0.1, rest.foot_r.at.y, rest.foot_r.at.z) };
 }
 
 // A player, 1.74 m tall. They face +Z; turn with root.rotation.y. Move head, body, left, right, footL and footR freely each frame.

@@ -15,39 +15,50 @@ export function dress(side, look) {
   if (put(side, look) && menu) { menu.scene.remove(menu.people[side].root); menu.people[side] = friend(menu.scene, side); }
 }
 
-// Surfaces for materials, found by the name they were given in Blender: [names, pattern, metres per tile, bumpiness, roughness].
+// Surfaces for materials, found by the name they were given in Blender (models/kit.py lists the names to use):
+// [names, pattern, metres per tile, bumpiness, roughness].
 const SURFACES = [
-  [/^(Plank|Maple|Board\d|Wood|Cedar|Inner|Beam|Post$)/, 'wood', 1, 0.8, 0.6],
-  [/^(Trunk|Rock|Stone)/, 'rock', 1.5, 4, 0.93],
-  [/^(Far|Snow)/, 'rock', 45, 4, 0.95],
-  [/^(Shirt|Pants|Canvas|Curtain|Apron|Flag|Bunt|Pad|Wrap|Cuff)/, 'weave', 0.16, 1.2, 0.95],
-  [/^(Glove|Leather|Grip)/, 'leather', 0.2, 0.4, 0.5],
-  [/^(Clay|Key|Slab|Kerb|Grout|Sand)/, 'grit', 1.2, 0.8, 0.85],
-  [/^(Fir\d|Grass)/, 'leaves', 1.1, 3, 0.95],
-  [/^Near/, 'leaves', 24, 3, 0.95],
-  [/^Hair/, 'hair', 0.4, 2, 0.6],
-  [/^Skin/, 'skin', 0.3, 0.35, 0.74],
+  [/^(Oak|Plank|Maple|Board\d|Wood|Cedar|Inner|Beam|Post$)/, 'oak', 1.2, 0.35, 0.55],
+  [/^(Concrete|Clay|Key|Slab|Kerb|Grout|Sand)/, 'concrete', 2, 0.1, 0.85],
+  [/^(Steel|Iron|Frame|Bolt)/, 'steel', 0.4, 0.12, 0.42],
+  [/^(Fabric|Shirt|Pants|Canvas|Curtain|Apron|Flag|Bunt|Pad|Wrap|Cuff)/, 'fabric', 0.1, 0.5, 0.92],
+  [/^(Leather|Glove|Grip)/, 'leather', 0.09, 0.2, 0.5],
+  [/^(Rubber|Tyre|Back$)/, 'rubber', 0.12, 0.25, 0.8],
+  [/^Grass/, 'grass', 1.2, 1.2, 0.95],
+  [/^(Stone|Rock|Trunk)/, 'stone', 1.5, 1.6, 0.9],
+  [/^(Needle|Fir\d)/, 'grass', 0.8, 0.8, 0.95],
 ];
 
 export async function load(target, files = FILES) {
   canvas = target;
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.toneMapping = THREE.NeutralToneMapping;
-  skyLight = new THREE.PMREMGenerator(renderer).fromScene(newScene(), 0, 0.1, 500).texture; // the sky lights everything, and the water reflects it
-  ripples = surface('water', 5).normalMap;
-  ripples.repeat.set(60, 60);
+  // A cloudy morning on a beach, 256 x 128, lights everything and shows in every reflection. See models/kit.py for where it comes from.
+  const shot = await fetch('models/sky.bin');
+  if (!shot.ok) throw new Error('No models/sky.bin');
+  const beach = new THREE.DataTexture(new Uint32Array(await shot.arrayBuffer()), 256, 128, THREE.RGBFormat, THREE.UnsignedInt5999Type, THREE.EquirectangularReflectionMapping);
+  beach.magFilter = beach.minFilter = THREE.LinearFilter;
+  beach.needsUpdate = true;
+  skyLight = new THREE.PMREMGenerator(renderer).fromEquirectangular(beach).texture;
+  beach.dispose();
+  ripples = surface('water', 6).normalMap;
+  ripples.repeat.set(80, 80);
   const loader = new THREE.GLTFLoader();
   await Promise.all([loadPeople(), ...files.map(async f => { models[f] = (await loader.loadAsync(`models/${f}.glb`)).scene; })]);
-  const made = {};
-  Object.values(models).forEach(m => m.traverse(o => {
-    const found = o.isMesh && SURFACES.find(([names]) => names.test(o.material.name));
-    if (!found) return;
-    const [, kind, tile, bump, roughness] = found;
-    unwrap(o, tile, kind === 'wood');
-    Object.assign(o.material, made[kind] ||= surface(kind, bump), { roughness });
-  }));
+  Object.values(models).forEach(m => m.traverse(o => { if (o.isMesh) finish(o); }));
+}
+
+// Gives a mesh the fine texture its material's name asks for, at real size. A material that brings its own picture is left alone.
+const made = {}, ours = new Set();
+export function finish(mesh) {
+  const found = (!mesh.material.map || ours.has(mesh.material)) && SURFACES.find(([names]) => names.test(mesh.material.name));
+  if (!found) return;
+  const [, kind, tile, bump, roughness] = found;
+  unwrap(mesh, tile, kind === 'oak');
+  ours.add(mesh.material);
+  Object.assign(mesh.material, made[kind] ||= surface(kind, bump), { roughness });
 }
 
 // Tileable value noise, `cells` lumps across the 0..1 square.
@@ -59,25 +70,34 @@ function noise(u, v, cells, rows = cells) {
 }
 const lumps = (u, v, c) => 0.55 * noise(u, v, c) + 0.3 * noise(u, v, c * 2) + 0.15 * noise(u, v, c * 4);
 
+const speck = (u, v) => DICE[Math.floor(u * 512) * 193 + Math.floor(v * 512) * 757 + (Math.floor(v * 512) >> 3) * 91 & 1023];
+const WAVES = Array.from({ length: 34 }, (_, i) => { // mostly one wind, many sizes, always a whole number of waves per tile
+  const size = 2 + i * 0.9, turn = (DICE[i + 1] - 0.5) * 2.4;
+  return [Math.round(size * Math.cos(turn)), Math.round(size * Math.sin(turn)), DICE[i + 50] * 6.28, 0.5 / size ** 1.25];
+});
+
 // Each returns [height, brightness], both 0 to 1. Brightness multiplies the material's own colour.
 const PATTERNS = {
-  wood(u, v) {
-    const ring = Math.abs(Math.sin((v * 14 + lumps(u, v, 3) * 1.5) * Math.PI)), fibre = noise(u, v, 6, 96);
-    return [ring * 0.3 + fibre * 0.5, 0.84 + 0.06 * ring + 0.12 * fibre];
+  oak(u, v) { // u runs along the board: growth rings that wander, fine fibres, and short dark pores
+    const ring = (v * 40 + lumps(u, v, 2) * 9) % 1, fibre = noise(u, v, 5, 170), pore = Math.max(0, noise(u, v, 36, 256) - 0.74) * 3;
+    return [0.6 * fibre - pore, 0.86 + 0.07 * ring * ring + 0.07 * fibre - 0.16 * pore + 0.04 * lumps(u, v, 2)];
   },
-  rock(u, v) { const h = lumps(u, v, 6); return [h, 0.7 + 0.5 * h]; },
-  weave(u, v) { const h = 0.5 + 0.5 * Math.sin(u * 32 * Math.PI) * Math.sin(v * 32 * Math.PI); return [h * 0.6 + 0.4 * noise(u, v, 48), 0.86 + 0.14 * h]; },
-  leather(u, v) { const h = Math.abs(noise(u, v, 24) - 0.5) * 2; return [h, 0.84 + 0.16 * h]; },
-  grit(u, v) { const h = noise(u, v, 96); return [h, 0.76 + 0.14 * h + 0.14 * lumps(u, v, 4)]; },
-  leaves(u, v) { const h = lumps(u, v, 16); return [h, 0.62 + 0.6 * h]; },
-  hair(u, v) { const h = 0.6 * noise(u, v, 4, 64) + 0.4 * noise(u, v, 3, 24); return [h, 0.75 + 0.35 * h]; },
-  skin(u, v) { const h = lumps(u, v, 24); return [h, 0.95 + 0.05 * h]; },
-  water(u, v) { return [lumps(u, v, 7), 1]; },
+  concrete(u, v) { // cloudy, sandy, with a few pinholes
+    const pit = Math.max(0, noise(u, v, 110) - 0.9) * 8, sand = speck(u, v);
+    return [0.4 * sand + 0.3 * noise(u, v, 170) - pit, 0.925 + 0.045 * lumps(u, v, 3) + 0.03 * sand - 0.1 * pit];
+  },
+  steel(u, v) { const h = noise(u, v, 90); return [h, 0.96 + 0.04 * h]; },
+  fabric(u, v) { const h = Math.abs(Math.sin(u * 40 * Math.PI + Math.sin(v * 80 * Math.PI) * 0.6)); return [h * 0.8 + 0.2 * noise(u, v, 60), 0.88 + 0.08 * h + 0.04 * noise(u, v, 24)]; },
+  leather(u, v) { const h = Math.min(1, 3.2 * Math.abs(noise(u, v, 44) - 0.5) + Math.abs(noise(u, v, 62) - 0.5)); return [h, 0.9 + 0.1 * h]; },
+  rubber(u, v) { const h = noise(u, v, 128); return [h, 0.95 + 0.05 * h]; },
+  grass(u, v) { const h = 0.6 * noise(u, v, 128, 40) + 0.4 * noise(u, v, 60, 128); return [h, 0.66 + 0.3 * h + 0.12 * lumps(u, v, 4)]; },
+  stone(u, v) { const h = 0.7 * lumps(u, v, 6) + 0.3 * lumps(u, v, 40); return [h, 0.78 + 0.24 * h]; },
+  water(u, v) { return [WAVES.reduce((sum, [x, y, phase, tall]) => sum + tall * Math.sin((x * u + y * v) * 6.28319 + phase), 0.5), 1]; },
 };
 
 // A colour map and a normal map, made once from a pattern.
 function surface(kind, bump) {
-  const n = 256, high = new Float32Array(n * n), colour = new Uint8ClampedArray(n * n * 4).fill(255), normal = new Uint8ClampedArray(n * n * 4).fill(255);
+  const n = kind === 'oak' || kind === 'concrete' ? 512 : 256, high = new Float32Array(n * n), colour = new Uint8ClampedArray(n * n * 4).fill(255), normal = new Uint8ClampedArray(n * n * 4).fill(255);
   for (let i = 0; i < n * n; i++) {
     const [h, tone] = PATTERNS[kind](i % n / n, Math.floor(i / n) / n);
     high[i] = h;
@@ -136,85 +156,85 @@ export function paint(object, material, color) {
   return object;
 }
 
-// A scene with sky, sunlight and soft shadows. `reach` is how many metres around `focus` get crisp shadows.
-export function newScene({ top = '#1f62bd', low = '#c3d9f0', sun = [5, 8, 6], focus = [0, 0, 0], reach = 5 } = {}) {
+// A scene with sky, daylight and soft shadows. `reach` is how many metres around `focus` get shadows.
+export function newScene({ top = '#9dbbd0', low = '#edf1f3', sun = [5, 8, 6], focus = [0, 0, 0], reach = 5 } = {}) {
   const scene = new THREE.Scene();
   scene.environment = skyLight;
-  scene.environmentIntensity = 0.6;
-  scene.fog = new THREE.Fog('#bdcde0', 25, 280);
-  scene.add(new THREE.HemisphereLight('#f0f0f4', '#b08a62', 1.1));
-  const light = new THREE.DirectionalLight('#ffdcae', 4.4);
-  const lower = [sun[0], sun[1] * 0.6, sun[2]]; // late afternoon: a low sun stretches the shadows
+  scene.environmentIntensity = 0.7;
+  scene.environmentRotation.y = Math.atan2(sun[0], sun[2]) + Math.PI / 2; // the bright part of the sky goes behind the sun
+  scene.fog = new THREE.Fog(low, 30, 420);
+  const light = new THREE.DirectionalLight('#fff6ea', 2.1);
+  const lower = [sun[0], sun[1] * 0.75, sun[2]]; // a morning sun stretches the shadows
   light.position.set(...lower).setLength(20).add(new THREE.Vector3(...focus));
   light.target.position.set(...focus);
   light.castShadow = true;
-  light.shadow.mapSize.set(2048, 2048);
-  light.shadow.radius = 4;
-  light.shadow.normalBias = 0.02;
+  light.shadow.mapSize.set(1024, 1024);
+  light.shadow.radius = Math.max(2, 18 / reach); // about 3 cm of blur either side, thin cloud over the sun
+  light.shadow.normalBias = 0.012 * reach; // the wider the shadow map, the coarser it is
+  light.shadow.bias = -0.001;
   Object.assign(light.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: 40 });
   scene.add(light, light.target);
   lastSun?.dispose(); // frees the last game's shadow map, or every rematch would keep one
   lastSun = light;
-  scene.add(sky(top, low, lower));
+  scene.add(scene.userData.sky = sky(top, low, lower));
   return scene;
 }
 
-// The sky dome: horizon haze, a glow round the sun and clouds, drawn last so hidden pixels cost nothing.
+// The sky dome: a clean gradient, a hint of high cloud, and two hazy ridges, drawn last so hidden pixels cost nothing.
+// bay() sets `ridge`: how far the ridges turn, 1 if they are behind the player too, and 1 to show them.
 function sky(top, low, sun) {
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(240, 32, 16), new THREE.ShaderMaterial({
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(240, 48, 24), new THREE.ShaderMaterial({
     side: THREE.BackSide,
-    uniforms: { top: { value: new THREE.Color(top) }, low: { value: new THREE.Color(low) }, sun: { value: new THREE.Vector3(...sun).normalize() } },
+    uniforms: { top: { value: new THREE.Color(top) }, low: { value: new THREE.Color(low) }, sun: { value: new THREE.Vector3(...sun).normalize() }, ridge: { value: new THREE.Vector3() } },
     vertexShader: 'varying vec3 way; void main() { way = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `uniform vec3 top, low, sun; varying vec3 way;
+    fragmentShader: `uniform vec3 top, low, sun, ridge; varying vec3 way;
+      float dice(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float noise(vec2 p) {
         vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-        #define AT(o) fract(sin(dot(i + o, vec2(127.1, 311.7))) * 43758.5453)
-        return mix(mix(AT(vec2(0, 0)), AT(vec2(1, 0)), f.x), mix(AT(vec2(0, 1)), AT(vec2(1, 1)), f.x), f.y);
+        return mix(mix(dice(i), dice(i + vec2(1, 0)), f.x), mix(dice(i + vec2(0, 1)), dice(i + vec2(1, 1)), f.x), f.y);
       }
+      float rough(vec2 p) { return 0.5 * noise(p) + 0.26 * noise(p * 2.1) + 0.14 * noise(p * 4.3) + 0.07 * noise(p * 9.1) + 0.03 * noise(p * 21.0); }
       void main() {
         vec3 d = normalize(way);
         float h = max(d.y, 0.0), s = max(dot(d, sun), 0.0);
-        vec3 c = mix(low, top, pow(h, 0.5));
-        c = mix(c, vec3(1.0, 0.72, 0.46), pow(1.0 - h, 5.0) * (0.15 + 0.5 * s * s));
-        c += vec3(1.0, 0.66, 0.34) * (0.3 * pow(s, 8.0) + 1.5 * pow(s, 700.0));
-        vec2 p = d.xz / (h + 0.3) * vec2(1.7, 1.2);
-        float n = 0.5 * noise(p) + 0.26 * noise(p * 2.1) + 0.16 * noise(p * 4.3) + 0.08 * noise(p * 8.7);
-        c = mix(c, mix(vec3(1.0, 0.93, 0.85), vec3(0.62, 0.65, 0.74), smoothstep(0.6, 0.85, n)), smoothstep(0.53, 0.68, n) * smoothstep(0.02, 0.16, h) * 0.9);
+        vec3 c = mix(low, top, pow(h, 0.55));
+        c = mix(c, vec3(1.0), 0.4 * pow(s, 5.0));
+        c = mix(c, vec3(0.93, 0.95, 0.96), 0.3 * smoothstep(0.45, 0.85, rough(d.xz / (h + 0.35) * vec2(0.9, 2.6))) * smoothstep(0.03, 0.4, h));
+        if (ridge.z > 0.0 && d.y < 0.12) {
+          float a = atan(d.x, -d.z) + ridge.x, blur = fwidth(d.y);
+          a = ridge.y > 0.0 ? mod(a + 1.5708, 3.14159) - 1.5708 : mod(a + 3.14159, 6.28318) - 3.14159;
+          float ends = smoothstep(1.5, 0.7, abs(a));
+          float far = ends * (0.02 + 0.115 * pow(rough(vec2(a * 5.0 + 3.0, 1.5)), 1.5)), near = ends * 0.13 * (rough(vec2(a * 3.2 + 9.0, 7.5)) - 0.34);
+          float spur = rough(vec2(a * 34.0 + d.y * 90.0, d.y * 70.0)) - 0.5;
+          c = mix(c, mix(low, vec3(0.30, 0.40, 0.48), 0.30 + 2.2 * d.y + 0.06 * spur), smoothstep(-blur, blur, far - d.y));
+          c = mix(c, mix(low, vec3(0.16, 0.25, 0.29), 0.48 + 3.0 * d.y + 0.14 * spur), smoothstep(-blur, blur, near - d.y));
+        }
         gl_FragColor = vec4(c, 1.0);
         #include <colorspace_fragment>
+        gl_FragColor.rgb += (dice(gl_FragCoord.xy) - 0.5) / 255.0; // or the smooth gradient would show steps
       }`,
   }));
   dome.renderOrder = 1;
   return dome;
 }
 
-// The view behind every outdoor game: sea, mountains (towards -Z) and firs. deck: false leaves only water.
-// firs is a list of [x, z, size]. turn spins the mountains, in radians, for cameras that look another way.
-// around: true puts the same view behind too, for two players who face each other.
-export function bay(scene, { deck = true, sea = -1.2, turn = 0, around = false, firs = [[-8.5, -11, 1.25], [-11.5, -13, 1.6], [-6.3, -15, 1.1], [8.2, -11.5, 1.35], [11.4, -13, 1.15], [6.2, -16, 1]] } = {}) {
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(480, 480), new THREE.MeshStandardMaterial({ color: '#1a7096', roughness: 0.14, envMap: skyLight, envMapIntensity: 0.45, normalMap: ripples, normalScale: new THREE.Vector2(0.6, 0.6) }));
+// The view behind every outdoor game: a calm sea, hazy ridges (towards -Z) and a 12 x 9 m terrace. deck: false leaves only water.
+// turn spins the ridges, in radians, for cameras that look another way. around: true puts them behind too, for two players
+// who face each other. firs is still accepted, but no trees are drawn.
+export function bay(scene, { deck = true, sea = -1.2, turn = 0, around = false } = {}) {
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(480, 480), new THREE.MeshStandardMaterial({ color: '#4a7086', roughness: 0.36, normalMap: ripples, normalScale: new THREE.Vector2(0.35, 0.35) }));
   // A second, larger set of waves runs the other way, so the pattern never looks tiled.
   water.material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll(
-      'texture2D( normalMap, vNormalMapUv ).xyz * 2.0', '(texture2D( normalMap, vNormalMapUv ).xyz + texture2D( normalMap, vNormalMapUv.yx * -0.29 ).xyz)'));
+      'texture2D( normalMap, vNormalMapUv ).xyz * 2.0', '(texture2D( normalMap, vNormalMapUv ).xyz + texture2D( normalMap, vNormalMapUv.yx * -0.29 ).xyz)')
+      .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale / (1.0 + 0.02 * length(vViewPosition));')) // far waves blur together, or their repeats would show
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 0.3;'); // a veiled sun hardly glitters
   };
   water.rotation.x = -Math.PI / 2;
   water.position.y = sea;
   water.receiveShadow = true;
-  const far = new THREE.Group();
-  for (const part of ['FarPeaks', 'NearPeaks']) { const m = model('bay', part); m.position.y = sea - 0.5; m.traverse(o => { o.castShadow = false; }); far.add(m); }
-  far.rotation.y = turn;
-  scene.add(water, far);
-  if (around) { const back = far.clone(); back.rotation.y = turn + Math.PI; scene.add(back); firs = [...firs, ...firs.map(([x, z, s]) => [-x, -z, s])]; }
-  if (firs.length) {
-    // Each fir stands on its own little island so it never floats.
-    for (const [x, z, s] of firs) {
-      const isle = model('bay', 'Isle'); isle.position.set(x, sea, z); isle.scale.set(s, 1, s); isle.rotation.y = x;
-      const fir = model('bay', 'Fir'); fir.position.set(x, sea + 0.6, z); fir.scale.setScalar(s); fir.rotation.y = x * 7;
-      const rock = model('bay', 'Rock'); rock.position.set(x + 1.3 * s, sea + 0.15, z + 0.7 * s); rock.rotation.y = z;
-      scene.add(isle, fir, rock);
-    }
-  }
+  scene.add(water);
+  scene.userData.sky.material.uniforms.ridge.value.set(turn, around ? 1 : 0, 1);
   if (deck) scene.add(model('bay', 'Deck'));
 }
 
