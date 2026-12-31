@@ -24,10 +24,10 @@ const skinOf = side => SKINS[looks[side].skin - 1] ?? SKIN[side];
 // [names, pattern, metres per tile, bumpiness, roughness].
 const SURFACES = [
   [/^(Oak|Plank|Maple|Board\d|Wood|Cedar|Inner|Beam|Post$)/, 'oak', 1.2, 0.35, 0.55],
-  [/^(Concrete|Clay|Key|Slab|Kerb|Grout|Sand)/, 'concrete', 2, 0.2, 0.85],
+  [/^(Concrete|Clay|Key|Slab|Kerb|Grout|Sand)/, 'concrete', 2, 0.1, 0.85],
   [/^(Steel|Iron|Frame|Bolt)/, 'steel', 0.4, 0.12, 0.42],
   [/^(Fabric|Shirt|Pants|Canvas|Curtain|Apron|Flag|Bunt|Pad|Wrap|Cuff)/, 'fabric', 0.1, 0.5, 0.92],
-  [/^(Leather|Glove|Grip)/, 'leather', 0.2, 0.7, 0.55],
+  [/^(Leather|Glove|Grip)/, 'leather', 0.09, 0.2, 0.5],
   [/^(Rubber|Tyre|Back$)/, 'rubber', 0.12, 0.25, 0.8],
   [/^Grass/, 'grass', 1.2, 1.2, 0.95],
   [/^(Stone|Rock|Trunk)/, 'stone', 1.5, 1.6, 0.9],
@@ -58,12 +58,13 @@ export async function load(target, files = FILES) {
 }
 
 // Gives a mesh the fine texture its material's name asks for, at real size. A material that brings its own picture is left alone.
-const made = {};
+const made = {}, ours = new Set();
 export function finish(mesh) {
-  const found = !mesh.material.map && SURFACES.find(([names]) => names.test(mesh.material.name));
+  const found = (!mesh.material.map || ours.has(mesh.material)) && SURFACES.find(([names]) => names.test(mesh.material.name));
   if (!found) return;
   const [, kind, tile, bump, roughness] = found;
   unwrap(mesh, tile, kind === 'oak');
+  ours.add(mesh.material);
   Object.assign(mesh.material, made[kind] ||= surface(kind, bump), { roughness });
 }
 
@@ -178,7 +179,8 @@ export function newScene({ top = '#9dbbd0', low = '#edf1f3', sun = [5, 8, 6], fo
   light.castShadow = true;
   light.shadow.mapSize.set(1024, 1024);
   light.shadow.radius = Math.max(2, 18 / reach); // about 3 cm of blur either side, thin cloud over the sun
-  light.shadow.normalBias = 0.02;
+  light.shadow.normalBias = 0.012 * reach; // the wider the shadow map, the coarser it is
+  light.shadow.bias = -0.001;
   Object.assign(light.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 0.5, far: 40 });
   scene.add(light, light.target);
   lastSun?.dispose(); // frees the last game's shadow map, or every rematch would keep one
@@ -229,12 +231,13 @@ function sky(top, low, sun) {
 // turn spins the ridges, in radians, for cameras that look another way. around: true puts them behind too, for two players
 // who face each other. firs is still accepted, but no trees are drawn.
 export function bay(scene, { deck = true, sea = -1.2, turn = 0, around = false } = {}) {
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(480, 480), new THREE.MeshStandardMaterial({ color: '#4a7086', roughness: 0.28, normalMap: ripples, normalScale: new THREE.Vector2(0.35, 0.35) }));
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(480, 480), new THREE.MeshStandardMaterial({ color: '#4a7086', roughness: 0.36, normalMap: ripples, normalScale: new THREE.Vector2(0.35, 0.35) }));
   // A second, larger set of waves runs the other way, so the pattern never looks tiled.
   water.material.onBeforeCompile = shader => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', THREE.ShaderChunk.normal_fragment_maps.replaceAll(
       'texture2D( normalMap, vNormalMapUv ).xyz * 2.0', '(texture2D( normalMap, vNormalMapUv ).xyz + texture2D( normalMap, vNormalMapUv.yx * -0.29 ).xyz)')
-      .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale / (1.0 + 0.02 * length(vViewPosition));')); // far waves blur together, or their repeats would show
+      .replace('mapN.xy *= normalScale;', 'mapN.xy *= normalScale / (1.0 + 0.02 * length(vViewPosition));')) // far waves blur together, or their repeats would show
+      .replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.directSpecular *= 0.3;'); // a veiled sun hardly glitters
   };
   water.rotation.x = -Math.PI / 2;
   water.position.y = sea;

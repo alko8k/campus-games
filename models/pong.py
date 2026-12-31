@@ -1,7 +1,7 @@
 """Ping pong table, paddle and ball. The table is the size used in matches."""
 from kit import *
 
-top, line, frame, net = mat("Top", "#26333d", 0.38), mat("Line", WHITE, 0.5), mat("Steel", STEEL, 0.45, 0.3), mat("Net", "#dfe3e5", 0.9)
+top, line, frame, net = mat("Top", "#26333d", 0.65), mat("Line", WHITE, 0.5), mat("Steel", STEEL, 0.45, 0.3), mat("Net", "#dfe3e5", 0.9)
 L, W, T = 2.74, 1.525, 0.76
 parts = [box("top", top, (0, 0, T - 0.0125), (L, W, 0.025), round=0.003, steps=2)]
 for y in (-W / 2 + 0.011, 0, W / 2 - 0.011):

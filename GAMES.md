@@ -57,13 +57,13 @@ for scores, labels and timing rings only. Look at `pong.js`, `models/pong.py` an
 **Models.** Write `models/<id>.py` using the helpers in `models/kit.py` (`ball`, `box`, `cyl`, `lathe`, `tube`, `slab`, `cut`,
 `join`, `group`, `mat`), and run it with Blender's Python to make `models/<id>.glb`. Real metres, Z up, facing -Y. In the game
 that is Y up, facing +Z, so Blender (x, y, z) becomes (x, z, -y). Give each thing the game uses its own top-level name, with
-its origin where it should turn or sit: held items start at the hand and go straight up. Build chunky, rounded toy shapes with
-real detail (bevels, seams, stripes, trims), solid colours and no textures. Keep a file under about 500 KB and 25,000 triangles.
+its origin where it should turn or sit: held items start at the hand and go straight up. Build realistic things at their
+real size with fine bevels, in the quiet colours at the top of `models/kit.py`. A material's name picks its texture: the list is there too. Keep a file under about 500 KB and 25,000 triangles.
 
 **World.** In `create`, build one scene and reuse it. Never create geometry, materials or objects in `draw`.
 
-- `newScene({ top, low, sun, focus, reach })`: sky, sunlight and shadows. `reach` is the metres around `focus` that get shadows.
-- `bay(scene, { deck, sea, turn, around, firs })`: sea, mountains (towards -Z), clouds, firs on islands, and a 12 x 9 m deck at height 0. `around` adds the view behind too.
+- `newScene({ top, low, sun, focus, reach })`: sky, soft daylight and shadows. `reach` is the metres around `focus` that get shadows.
+- `bay(scene, { deck, sea, turn, around, firs })`: a calm sea, hazy ridges (towards -Z) and a 12 x 9 m concrete terrace at height 0. `firs` does nothing now. `around` adds the view behind too.
 - `person(side)`: the player, 1.7 m tall, facing +Z. `stand(now)` resets the pose, so call it first each frame, then move or turn
   `head`, `body`, `left`, `right` (the main hand), `footL` and `footR`. Arms follow the hands by themselves. `face('smile' or 'ouch')`.
   Add held items to `right`.
