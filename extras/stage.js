@@ -10,15 +10,20 @@ const shapes = {
   cone: new THREE.ConeGeometry(1, 1, 32),
   ring: new THREE.TorusGeometry(1, 0.065, 12, 64),
 };
-const materials = new Map();
+const materials = new Map(), sized = new Map();
 // look, optional, is one of the surface names in models/kit.py, such as 'Oak' or 'Steel'. It adds that texture at real size, in `color`.
 export function prop(parent, shape, color, at, scale, look = '') {
   const key = look + color;
   if (!materials.has(key)) materials.set(key, Object.assign(new THREE.MeshStandardMaterial({ color, roughness: 0.6 }), { name: look }));
   const m = new THREE.Mesh(shapes[shape], materials.get(key));
   if (look) {
-    m.geometry = m.geometry.clone().scale(...scale); // sized first, so the texture is not stretched with it
-    finish(m);
+    const size = [shape, look, color, ...scale].join();
+    if (sized.has(size)) m.geometry = sized.get(size);
+    else {
+      m.geometry = m.geometry.clone().scale(...scale); // sized first, so the texture is not stretched with it
+      finish(m);
+      sized.set(size, m.geometry);
+    }
   } else m.scale.set(...scale);
   m.position.set(...at);
   m.castShadow = m.receiveShadow = true;
