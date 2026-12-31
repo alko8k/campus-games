@@ -1,24 +1,19 @@
 // The 3D stage: loads the Blender models, lights scenes, and draws them behind the flat canvas used for scores and text.
 import * as THREE from './vendor/three.js';
-import { clothes } from './play/clothes.js';
+import { load as loadPeople, dress as put, person, point } from './people.js';
 export { THREE };
+export { person, eyes, point } from './people.js';
 
-const FILES = ['person', 'bay', 'pong', 'hoops', 'longboat', 'bowling', 'geese', 'wall', 'boxing', 'sword', 'arm'];
-const SKIN = ['#f0c39c', '#c68a60'], HAIR = ['#6b3f23', '#2a1f1b'], SHIRT = ['#ffc53d', '#ff6f59'];
-const SKINS = ['#ffe0cc', '#f8b789', '#da945f', '#b97851', '#824628', '#563329'], HAIRS = ['#201c29', '#713823', '#f2bc62', '#be426b', '#137f80']; // the wardrobe's, after Default
-const models = {}, looks = [{}, {}];
+const FILES = ['bay', 'pong', 'hoops', 'longboat', 'bowling', 'geese', 'wall', 'boxing', 'sword'];
+const models = {};
 let renderer, canvas, skyLight, ripples, lastSun, economy = false;
 
 // For slow laptops: no shadows, and no more pixels than the screen needs.
 export function quality(low) { economy = low; }
 
-// Sets what a player wears, as made by outfit() in play/wardrobe.js. A person made after this wears it.
 export function dress(side, look) {
-  if (JSON.stringify(looks[side]) === JSON.stringify(look)) return;
-  looks[side] = look;
-  if (menu) { menu.scene.remove(menu.people[side].root); menu.people[side] = friend(menu.scene, side); }
+  if (put(side, look) && menu) { menu.scene.remove(menu.people[side].root); menu.people[side] = friend(menu.scene, side); }
 }
-const skinOf = side => SKINS[looks[side].skin - 1] ?? SKIN[side];
 
 // Surfaces for materials, found by the name they were given in Blender: [names, pattern, metres per tile, bumpiness, roughness].
 const SURFACES = [
@@ -44,7 +39,7 @@ export async function load(target, files = FILES) {
   ripples = surface('water', 5).normalMap;
   ripples.repeat.set(60, 60);
   const loader = new THREE.GLTFLoader();
-  await Promise.all(files.map(async f => { models[f] = (await loader.loadAsync(`models/${f}.glb`)).scene; }));
+  await Promise.all([loadPeople(), ...files.map(async f => { models[f] = (await loader.loadAsync(`models/${f}.glb`)).scene; })]);
   const made = {};
   Object.values(models).forEach(m => m.traverse(o => {
     const found = o.isMesh && SURFACES.find(([names]) => names.test(o.material.name));
@@ -223,78 +218,6 @@ export function bay(scene, { deck = true, sea = -1.2, turn = 0, around = false, 
   if (deck) scene.add(model('bay', 'Deck'));
 }
 
-// A player. They face +Z; turn with root.rotation.y. Move head, body, left, right, footL and footR freely each frame.
-export function person(side) {
-  const root = model('person');
-  const look = looks[side], curls = look.hair ? look.hair === 2 : side === 1;
-  paint(root, 'Skin', skinOf(side)); paint(root, 'Hair', HAIRS[look.color - 1] ?? HAIR[side]); paint(root, 'Shirt', SHIRT[side]);
-  const part = n => root.getObjectByName(n);
-  part(curls ? 'HairA' : 'HairB').visible = false;
-  part(curls ? 'HairB' : 'HairA').name = 'Hair';
-  part('Hair').visible = look.hair !== 3;
-  const head = part('Head');
-  for (const n of ['Smile', 'Ouch', 'Hair']) head.attach(part(n)); // so the face and hair turn with the head
-  const p = { root, head, body: part('Body'), left: part('HandL'), right: part('HandR'), footL: part('FootL'), footR: part('FootR') };
-  clothes(p, look, SHIRT[side]);
-  const rest = Object.fromEntries(Object.entries(p).map(([k, o]) => [k, o.position.clone()]));
-  // Back to a standing pose with a little breathing. Call it first each frame, then change what you need.
-  p.stand = now => {
-    for (const k in rest) if (k !== 'root') { p[k].position.copy(rest[k]); p[k].rotation.set(0, 0, 0); }
-    const breath = Math.sin(now * 2.6 + side * 2) * 0.012;
-    p.head.position.y += breath; p.body.scale.y = 1 + breath; p.left.position.y += breath; p.right.position.y += breath;
-    head.rotation.y = Math.sin(now * 0.7 + side * 3) * 0.06;
-  };
-  p.face = mood => { head.getObjectByName('Smile').visible = mood !== 'ouch'; head.getObjectByName('Ouch').visible = mood === 'ouch'; };
-  p.face('smile');
-  p.stand(0);
-  const arms = [[-1, p.right], [1, p.left]].map(([k, hand]) => arm(root, side, [k * 0.15, 0.95, 0], [k * 0.6, -0.8, -0.4], hand));
-  root.userData.pose = () => arms.forEach(bend => bend());
-  return p;
-}
-
-// An arm from a shoulder to a hand, with an elbow that bends towards `out`. render() calls it, after the game has moved the hand.
-function arm(root, side, shoulder, out, hand) {
-  const upper = model('arm', 'Upper'), fore = model('arm', 'Fore'), from = new THREE.Vector3(...shoulder), pole = new THREE.Vector3(...out);
-  const wrist = new THREE.Vector3(), elbow = new THREE.Vector3(), along = new THREE.Vector3();
-  for (const o of [upper, fore]) { paint(o, 'Shirt', SHIRT[side]); paint(o, 'Skin', skinOf(side)); root.add(o); }
-  const limb = (o, a, b) => {
-    o.position.copy(a);
-    o.scale.y = along.subVectors(b, a).length() || 0.01;
-    o.quaternion.setFromUnitVectors(UP, along.normalize());
-  };
-  return () => {
-    wrist.set(0, -0.05, 0).applyQuaternion(hand.quaternion).add(hand.position);
-    const span = wrist.distanceTo(from), bone = Math.max(0.28, span / 2 + 0.005); // stretches a little rather than letting go
-    along.subVectors(wrist, from).normalize();
-    elbow.copy(pole).addScaledVector(along, -pole.dot(along)).normalize().multiplyScalar(Math.sqrt(bone * bone - span * span / 4));
-    elbow.add(from).addScaledVector(along, span / 2);
-    limb(upper, from, elbow);
-    limb(fore, elbow, wrist);
-  };
-}
-
-// What a player sees through their own eyes: a camera, and their arm reaching into view. Move root exactly like the player's
-// person(side).root, which is hidden in their own view. cam sits in the same space: x is their left, y up, z ahead, and
-// cam.rotation.x looks up or down. Add held items to `hand`, then call hold(position, table.hands[side]) every frame.
-export function eyes(side, own, fov = 62) {
-  const root = new THREE.Group(), cam = camera(fov, [0, 1.5, 0.1], [0, 1.5, -1]);
-  cam.rotation.set(0, Math.PI, 0, 'YXZ');
-  cam.userData.side = side;
-  const reach = new THREE.Group(), hand = paint(paint(model('person', 'HandR'), 'Skin', skinOf(side)), 'Shirt', SHIRT[side]);
-  reach.userData.only = side;
-  if (own) own.root.userData.only = 1 - side;
-  reach.add(hand);
-  reach.userData.pose = arm(reach, side, [-0.3, 1.02, -0.05], [-0.5, -0.8, -0.2], hand);
-  root.add(cam, reach);
-  return { root, cam, hand, hold(at, dir) { hand.position.set(...at); point(hand, dir); } };
-}
-
-const UP = new THREE.Vector3(0, 1, 0), way = new THREE.Vector3();
-// Points a hand, and whatever it holds, where the player's phone points: dir is table.hands[side], [right, up, forward].
-export function point(hand, [r, u, f]) {
-  hand.quaternion.setFromUnitVectors(UP, way.set(-r, u, f).normalize());
-}
-
 export function camera(fov, from, to) {
   const c = new THREE.PerspectiveCamera(fov, 1, 0.05, 500);
   c.position.set(...from);
@@ -331,7 +254,7 @@ function frame(c, aspect, base) {
   c.updateProjectionMatrix();
 }
 
-const spot = new THREE.Vector3();
+const spot = new THREE.Vector3(), way = new THREE.Vector3();
 // Where a 3D point lands on the flat 1600 x 900 stage, for labels and rings. Call it after render.
 // Returns [x, y, pixels per metre there].
 export function toStage(at, cam) {
