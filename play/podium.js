@@ -1,5 +1,5 @@
 import { THREE, person, newScene, camera, bay, render } from '../world.js';
-import { COLORS, text } from '../draw.js';
+import { COLORS, INK, text } from '../draw.js';
 
 const step = new THREE.CylinderGeometry(0.88, 0.94, 1, 48);
 const paint = ['#efefec', '#efefec'].map(color => new THREE.MeshStandardMaterial({ color, roughness: 0.85 }));
@@ -69,9 +69,9 @@ export function showdown(table) {
     draw(x, now) {
       people.forEach(p => p.stand(now));
       render(scene, [cam], now);
-      x.fillStyle = green ? '#16794a' : '#a3241b';
-      x.beginPath(); x.arc(800, 640, 113, 0, 2 * Math.PI); x.fill();
-      text(x, green ? 'Go' : 'Wait', 800, 645, 72);
+      x.fillStyle = green ? '#16794A' : INK;
+      x.beginPath(); x.roundRect(690, 590, 220, 110, 8); x.fill();
+      text(x, green ? 'Go' : 'Wait', 800, 647, 56, '#fff');
     },
   };
 }

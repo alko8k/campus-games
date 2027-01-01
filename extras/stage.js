@@ -1,5 +1,5 @@
 import { THREE, newScene, bay, camera, render, finish } from '../world.js';
-import { scoreboard, split, text, COLORS, INK } from '../draw.js';
+import { scoreboard, split, label, COLORS } from '../draw.js';
 import { duel, aim } from './duel.js';
 
 // Unit geometry and materials are shared between lanes and rematches.
@@ -55,10 +55,7 @@ export function stage(table, rules, build, { from = [0, 2.3, 6], to = [0, 1.55, 
       render(scene, cams, now);
       split(x, view, s => {
         const p = game.players[s];
-        const label = p.until > t ? p.note : captions[s];
-        x.fillStyle = INK;
-        x.beginPath(); x.roundRect(-264, 777, 528, 66, 22); x.fill();
-        text(x, label, 0, 811, 33, '#fff', 'center', 484);
+        label(x, p.until > t ? p.note : captions[s], 0, 840, 30);
       }, views);
       scoreboard(x, game.players.map(p => p.score), [table.nameOf(0), table.nameOf(1)], t >= rules.duration ? 'OT' : Math.ceil(rules.duration - t));
     },

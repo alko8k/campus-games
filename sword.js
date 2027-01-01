@@ -1,5 +1,5 @@
 import { newFight, attack, blocks, tick, EDGE } from './sword-rules.js';
-import { split, scoreboard, text, COLORS, INK } from './draw.js';
+import { split, scoreboard, label, plate, meter, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, eyes, model, paint, point, render, toStage } from './world.js';
 
 export const TITLE = 'Sword fight';
@@ -166,10 +166,10 @@ export function create(table) {
       const [cx, cy] = mine ? toStage([0, 1.15, shown - dirOf(side) * APART], cam) : [middle, 450];
       const r = mine ? 190 : 420, dx = way * vx * r, dy = -vy * r, w = 26 * (1 - p), nx = -vy * w, ny = -way * vx * w;
       x.beginPath(); x.moveTo(cx - dx, cy - dy); x.lineTo(cx + nx, cy + ny); x.lineTo(cx + dx, cy + dy); x.lineTo(cx - nx, cy - ny); x.closePath();
-      x.fillStyle = mine ? '#fff' : '#ff3b30'; x.fill(); x.strokeStyle = INK; x.lineWidth = 4; x.stroke();
+      x.fillStyle = mine ? '#fff' : COLORS[flash.side]; x.fill();
     } else {
       const [cx, cy] = toStage([0, 1.4, shown], cam);
-      x.strokeStyle = '#fff3a0'; x.lineWidth = 12 * (1 - p); x.lineCap = 'round';
+      x.strokeStyle = '#fff'; x.lineWidth = 5 * (1 - p);
       for (let i = 0; i < 12; i++) {
         const a = i * Math.PI / 6 + 0.2, r = 25 + p * (i % 2 ? 170 : 100) * (flash.perfect ? 2 : 1);
         x.beginPath(); x.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); x.lineTo(cx + Math.cos(a) * (r + 45), cy + Math.sin(a) * (r + 45)); x.stroke();
@@ -233,22 +233,21 @@ export function create(table) {
       render(scene, own.map(e => e.cam), now);
       split(x, view, (side, part) => {
         const i = views.indexOf(side), { cam } = own[i], middle = views.length > 1 ? 400 + i * 800 : 800;
-        if (cam.getWorldPosition(mid).y < SEA) { x.fillStyle = 'rgb(30 110 150 / .7)'; x.fillRect(part.L, part.T, part.R - part.L, part.B - part.T); }
+        if (cam.getWorldPosition(mid).y < SEA) { x.fillStyle = 'rgb(111 139 153 / .7)'; x.fillRect(part.L, part.T, part.R - part.L, part.B - part.T); }
         x.translate(-middle, 0); // back to stage units, still clipped to this half
         for (const s of [0, 1]) trailOf(x, i, s, now);
         effects(x, side, cam, middle, now);
         const left = g.counterUntil[side] - now - table.delay; // time to cut back after a block
         if (left <= 0 || g.phase !== 'fight') return;
-        x.fillStyle = INK; x.beginPath(); x.roundRect(middle - 150, 790, 300, 84, 24); x.fill();
-        text(x, 'Cut back!', middle, 819, 36);
-        x.fillStyle = COLORS[side]; x.fillRect(middle - 124, 846, 248 * left / 0.95, 12);
+        label(x, 'Cut back!', middle, 810, 34);
+        meter(x, middle - 100, 848, 200, 6, left / 0.95, COLORS[side]);
       }, views);
       scoreboard(x, g.rounds, [nameOf(0), nameOf(1)]);
-      const w = 440 / (EDGE * 2), edge = 800 + g.push * w;
-      x.fillStyle = INK; x.beginPath(); x.roundRect(572, 128, 456, 34, 17); x.fill();
-      x.fillStyle = COLORS[0]; x.fillRect(580, 136, edge - 580, 18);
-      x.fillStyle = COLORS[1]; x.fillRect(edge, 136, 1020 - edge, 18);
-      x.fillStyle = '#fff'; x.fillRect(edge - 4, 130, 8, 30);
+      const part = 0.5 + g.push / (EDGE * 2);
+      plate(x, 580, 88, 440, 24);
+      meter(x, 590, 97, 420, 6, 1, COLORS[1]);
+      meter(x, 590, 97, 420, 6, part, COLORS[0]);
+      x.fillStyle = INK; x.fillRect(588 + 420 * part, 92, 4, 16);
     },
   };
 }

@@ -1,5 +1,5 @@
 import { TOP, LIMIT, TIME, QUICK, FALL, DIRS, readDir, newRace, start, arrow, fork, rocks, flick, late, tick } from './wall-rules.js';
-import { split, scoreboard, text, COLORS, INK } from './draw.js';
+import { split, scoreboard, label, plate, text, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, eyes, model, paint, point, render, toStage } from './world.js';
 
 export const TITLE = 'Climb the wall';
@@ -112,7 +112,6 @@ export function create(table) {
     x.save();
     x.translate(cx, cy);
     x.fillStyle = '#fff'; x.beginPath(); x.arc(0, 0, r, 0, 7); x.fill();
-    x.strokeStyle = INK; x.lineWidth = r * 0.1; x.stroke();
     x.rotate(TURN[d] * Math.PI / 2);
     x.scale(r / 70, r / 70);
     x.fillStyle = INK; x.beginPath();
@@ -276,19 +275,13 @@ export function create(table) {
         const size = views.length > 1 ? 1 : 1.3;
         if (g.winner !== null) {
           if (g.winner !== s) return;
-          const t = now - wonAt; // confetti bursts up, then rains down
-          for (let i = 0; i < 60; i++) {
-            x.fillStyle = [COLORS[s], '#fff', '#7df5ef'][i % 3];
-            x.fillRect(Math.sin(i * 2.4) * (60 + t * 260) * size, 420 - ((i % 7) * 70 + 380) * t + 420 * t * t, 12, 8 + 12 * Math.abs(Math.sin(now * 6 + i)));
-          }
-          return outlined(x, me.step === TOP ? 'Summit!' : 'Winner!', 0, 190, 72 * size, COLORS[s]);
+          return label(x, me.step === TOP ? 'Summit!' : 'Winner!', 0, 230, 48, COLORS[s]);
         }
         if (me.step >= TOP) return;
         const [bx, by, m] = toStage(badge.getWorldPosition(spot), own[0].cam), r = 0.155 * m;
-        outlined(x, now < me.until ? 'Slip!' : NAME[arrow(g, me.step)], bx - mid, by + r + 45 * size, 56 * size);
+        label(x, now < me.until ? 'Slip!' : NAME[arrow(g, me.step)], bx - mid, by + r + 45 * size, 36 * size);
         if (typeof me.due === 'number') { // time left to make this move
-          x.lineCap = 'round';
-          for (const [color, width] of [[INK, 26], ['#fff', 14]]) {
+          for (const [color, width] of [['#fff', 14], [COLORS[s], 7]]) {
             x.strokeStyle = color; x.lineWidth = width;
             x.beginPath(); x.arc(bx - mid, by, r, -Math.PI / 2, (clamp((me.due - now) / (me.shortcut ? QUICK : TIME)) * 2 - 0.5) * Math.PI); x.stroke();
           }
@@ -296,17 +289,14 @@ export function create(table) {
         const alt = now >= me.until && fork(g, me);
         if (alt || me.shortcut) {
           x.save(); x.translate(0, 830); x.scale(size, size);
-          x.fillStyle = INK; x.beginPath(); x.roundRect(-190, -42, 380, 84, 26); x.fill();
-          text(x, alt ? 'Shortcut' : 'Quick! +2 steps', alt ? -44 : 0, 2, 36, COLORS[s]);
-          if (alt) arrowChip(x, alt, 110, 0, 32);
+          label(x, alt ? 'Shortcut' : 'Quick! +2 steps', alt ? -40 : 0, 0, 30);
+          if (alt) arrowChip(x, alt, 74, 0, 26);
           x.restore();
         }
-        if (me.rockAt > now && me.step === me.rockStep) outlined(x, 'Rock! Move now', 0, 732, 48 * size);
-        x.save(); x.translate(0, 134); x.scale(size, size);
-        x.fillStyle = 'rgb(16 36 62 / .75)'; x.beginPath(); x.roundRect(-150, 0, 300, 92, 46); x.fill();
-        text(x, 'Then', -82, 47, 36);
-        for (const j of [1, 2]) if (me.step + j < TOP) arrowChip(x, arrow(g, me.step + j), -60 + j * 78, 46, 34);
-        x.restore();
+        if (me.rockAt > now && me.step === me.rockStep) label(x, 'Rock! Move now', 0, 732, 38);
+        plate(x, -100, 88, 200, 60);
+        text(x, 'Then', -52, 119, 28);
+        for (const j of [1, 2]) if (me.step + j < TOP) arrowChip(x, arrow(g, me.step + j), -36 + j * 52, 118, 24);
       }, views);
       const left = g.start === null ? LIMIT : Math.max(0, Math.ceil(LIMIT - (clock - g.start)));
       scoreboard(x, g.p.map(p => p.step), [nameOf(0), nameOf(1)], left);
@@ -314,7 +304,3 @@ export function create(table) {
   };
 }
 
-function outlined(x, str, cx, cy, size, color = '#fff') {
-  text(x, str, cx, cy + size * 0.08, size, INK);
-  text(x, str, cx, cy, size, color);
-}
