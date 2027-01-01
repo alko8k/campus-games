@@ -301,12 +301,13 @@ export function drawMenu(now, live = [], front = 1) {
   if (!menu) {
     const scene = newScene({ reach: 4 });
     bay(scene);
-    menu = { scene, people: [0, 1].map(s => friend(scene, s)), cam: camera(34, [0, 1.5, 6.2], [0, 1.05, 0]) };
+    menu = { scene, people: [0, 1].map(s => friend(scene, s)), cam: camera(30, [0, 1.4, 4.7], [0, 1, 0]) };
   }
   menu.people.forEach((p, s) => {
     p.stand(now);
-    p.root.position.set(s === front ? 2.25 : -2.25, 0, 0.4);
-    p.root.rotation.y = s === front ? -0.35 : 0.35;
+    p.face('smile');
+    p.root.position.set(s === front ? 1 : -1, 0, 0);
+    p.root.rotation.y = s === front ? -0.2 : 0.2;
     const hand = s ? p.left : p.right, sway = Math.sin(now * 5 + s);
     if (live[s]) {
       const [x, y, z] = live[s];
