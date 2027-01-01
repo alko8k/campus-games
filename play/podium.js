@@ -10,7 +10,7 @@ function stage(winner, x, from, to) {
   bay(scene);
   people.forEach((p, s) => {
     const base = new THREE.Mesh(step, paint[s]);
-    base.scale.y = s === winner ? 0.66 : 0.26;
+    base.scale.y = s === winner ? 0.4 : 0.16;
     base.position.set(x + (s ? 1 : -1), base.scale.y / 2, 0);
     base.receiveShadow = base.castShadow = true;
     p.root.position.set(base.position.x, base.scale.y, 0);
@@ -21,7 +21,7 @@ function stage(winner, x, from, to) {
 
 // Stands beside the result, which covers the left two thirds of the screen. dance is an index into the wardrobe's dances.
 export function podium(winner, dance, still) {
-  const { scene, people, cam } = stage(winner, 2.7, [0, 1.6, 8], [0, 0.75, 0]);
+  const { scene, people, cam } = stage(winner, 2.7, [0, 1.6, 8.6], [0, 1, 0]);
   let start;
   return { draw(x, now) {
     start ??= now;
@@ -29,7 +29,7 @@ export function podium(winner, dance, still) {
     people.forEach((p, s) => {
       p.stand(t);
       const won = s === winner;
-      p.root.position.y = won ? 0.66 + (dance ? 0 : 0.24 * Math.abs(Math.sin(t * 5))) : 0.26;
+      p.root.position.y = won ? 0.4 + (dance ? 0 : 0.24 * Math.abs(Math.sin(t * 5))) : 0.16;
       p.root.rotation.y = won && dance === 1 ? Math.sin(t * 7) * 0.83 : s ? -0.24 : 0.24;
       p.head.rotation.z = Math.sin(t * 5) * 0.11;
       p.face(won ? 'smile' : 'ouch');
