@@ -1,15 +1,16 @@
 import { newShootout, shoot, tick, hoopAt, golden, FLIGHT, IN } from './hoops-rules.js';
-import { split, scoreboard, text, COLORS, INK } from './draw.js';
-import { THREE, newScene, bay, person, eyes, model, point, render, toStage } from './world.js';
+import { split, scoreboard, label, COLORS } from './draw.js';
+import { THREE, newScene, bay, person, eyes, model, point, render, toStage, paint } from './world.js';
 
 export const TITLE = 'Basketball';
 export const HOW = 'Tilt to aim, flick to shoot: three in a row earns extra, a miss reloads slower.';
 
 // Metres. WIDE turns a rules position (-1 to 1) into a sideways distance at the hoop.
-const WIDE = 0.9, RIM = 2.45, HOOPZ = -1.6, BALL = 0.18, DOTS = 10;
+const WIDE = 0.9, RIM = 3.05, HOOPZ = -1.6, BALL = 0.12, DOTS = 10;
 // Each player has a lane. You stand at FEET; your rival is drawn further forward, at SEEN, so you can watch them.
 const LANE = [-0.95, 0.95], FEET = 3.1, SEEN = -0.3, TURN = 0.12;
-const clamp = v => Math.max(-1, Math.min(1, v));
+const clamp = v => Math.max(-1, Math.min(1, v)), mix = (a, b, k) => a + (b - a) * k;
+const ease = k => { const v = Math.max(0, Math.min(1, k)); return v * v * (3 - 2 * v); };
 
 export function create(table) {
   const { isCpu, say, hands, views } = table;
@@ -39,15 +40,16 @@ export function create(table) {
   }
 
   const scene = newScene({ focus: [0, 1, 0], reach: 4.2 });
-  bay(scene, { firs: [[-4.6, -10, 1.15], [5, -11, 1.3], [-7, -13, 1.5], [7.5, -14, 1.1]] });
+  bay(scene);
+  scene.add(model('hoops', 'Court'));
   const dotShape = new THREE.SphereGeometry(1, 12, 8);
   const group = only => { const o = new THREE.Group(); o.userData.only = only; return o; };
   const sides = [0, 1].map(s => {
-    const p = person(s), stand = model('hoops', 'Stand'), net = model('hoops', 'Net'), court = model('hoops', 'Court');
-    const eye = views.includes(s) ? eyes(s, p, 58) : null;
-    const held = model('hoops', 'Ball'), mine = model('hoops', 'Ball'), theirs = model('hoops', 'Ball');
-    const paint = new THREE.MeshBasicMaterial({ color: COLORS[s], toneMapped: false });
-    const gold = new THREE.MeshStandardMaterial({ color: 0xffc323, metalness: 0.55, roughness: 0.24, emissive: 0x674300 });
+    const p = person(s), stand = paint(model('hoops', 'Stand'), 'Mine', COLORS[s]), net = model('hoops', 'Net');
+    const eye = views.includes(s) ? eyes(s, p, 62) : null;
+    const held = model('hoops', 'Ball'), ownHeld = model('hoops', 'Ball'), mine = model('hoops', 'Ball'), theirs = model('hoops', 'Ball');
+    const dotPaint = new THREE.MeshBasicMaterial({ color: COLORS[s], toneMapped: false });
+    const gold = new THREE.MeshStandardMaterial({ color: 0xc09a50, metalness: 0.75, roughness: 0.3 });
     function coat(ball) {
       let panels;
       ball.traverse(o => { if (o.isMesh && o.material.name === 'Leather') panels = o; });
@@ -55,37 +57,36 @@ export function create(table) {
       return on => { panels.material = on ? gold : plain; };
     }
     const dots = Array.from({ length: DOTS }, (_, i) => {
-      const d = new THREE.Mesh(dotShape, paint);
+      const d = new THREE.Mesh(dotShape, dotPaint);
       d.scale.setScalar(0.02 + i * 0.0035); // further ones are bigger, so they look alike
       return d;
     });
-    court.position.x = LANE[s];
-    court.scale.x = 1.9 / 4.5;
     p.root.rotation.y = Math.PI;
-    held.position.set(0, BALL + 0.05, 0);
-    p.right.add(held);
-    const ownHeld = model('hoops', 'Ball');
-    ownHeld.position.set(0, 0.15, 0);
+    p.root.add(held);
     if (eye) {
-      eye.hand.add(ownHeld);
       eye.root.position.set(LANE[s], 0, FEET);
       eye.root.rotation.y = Math.PI + (s ? TURN : -TURN); // turned a little towards the rival
+      const yours = group(s);
+      yours.add(ownHeld);
+      eye.root.add(yours);
       scene.add(eye.root);
     }
     // Your own shot leaves from your hand; your rival sees it leave from theirs.
     const own = group(s), other = group(1 - s);
     own.add(mine, ...dots);
     other.add(theirs);
-    scene.add(court, p.root, stand, net, own, other);
+    scene.add(p.root, stand, net, own, other);
     return { p, eye, stand, net, held, ownHeld, mine, theirs, dots, coatHeld: [held, ownHeld].map(coat), coatThrown: [mine, theirs].map(coat) };
   });
 
   const UP = new THREE.Vector3(0, 1, 0), from = new THREE.Vector3();
+  const standing = (s, aim) => LANE[s] * 0.5 + aim * 0.3; // how far across your rival sees you
+  const ownBall = aim => [-0.15 - aim * 0.1, 1.38, 0.6]; // in front of your own eyes, before the shot
   // Where the ball leaves the hand: in your own eyes, or (seen = true) as your rival sees you.
   function release(s, aim, seen) {
-    if (seen) return from.set(LANE[s] * 0.5 + aim * 0.3 + 0.45, 1.85, SEEN - 0.25);
+    if (seen) return from.set(standing(s, aim), 1.3, SEEN - 0.42);
     const { root } = sides[s].eye;
-    return from.set(-0.31 - aim * 0.08, 1.35, 1).applyAxisAngle(UP, root.rotation.y).add(root.position);
+    return from.set(...ownBall(aim)).applyAxisAngle(UP, root.rotation.y).add(root.position);
   }
 
   // A point q of the way (0 to 1) along the arc from the hand to (tx, rim).
@@ -98,7 +99,7 @@ export function create(table) {
     const p = age / FLIGHT, late = age - FLIGHT, made = shot.off < IN;
     const slide = hoopAt(g, shot.land) * WIDE, then = LANE[s] + slide, miss = shot.aim * WIDE - slide, away = Math.sign(miss) || 1;
     // A miss is drawn at least on the rim, so it never looks like it went in.
-    const tx = made ? then : then + away * Math.max(0.36, Math.abs(miss));
+    const tx = made ? then : then + away * Math.max(0.27, Math.abs(miss));
     ball.visible = age >= 0 && late < 0.6;
     ball.rotation.set(-age * 9, 0, 0);
     if (p <= 1) return arc(ball.position, start, tx, p);
@@ -121,69 +122,61 @@ export function create(table) {
     net.rotation.z = swing * 0.3 * Math.sin(late * 17);
     if (shot && !made && late > 0 && late < 0.5) stand.position.x = net.position.x += Math.sin(late * 70) * 0.03 * (0.5 - late);
 
-    const up = age < 0.45 ? Math.sin(age / 0.45 * Math.PI) : 0; // jump and follow-through
-    const cheer = made && now < celebrateUntil && shot.land >= g.end ? Math.abs(Math.sin(late * 8)) : made && late > 0.1 && late < 1 ? Math.abs(Math.sin((late - 0.1) / 0.9 * Math.PI * 2)) : 0;
+    const jump = age < 0.5 ? Math.sin(age / 0.5 * Math.PI) : 0;
+    const cheer = made && now < celebrateUntil && shot.land >= g.end ? Math.abs(Math.sin(late * 8)) : made && late > 0.1 && late < 1 ? Math.sin((late - 0.1) / 0.9 * Math.PI) : 0;
     const sad = shot && !made && late > 0 && late < 1 ? Math.sin(late * Math.PI) : 0;
+    const through = age < 0.75 ? Math.sin(Math.min(1, age / 0.16) * Math.PI / 2) * Math.min(1, (0.75 - age) / 0.3) : 0; // arms up after the ball, then down
+    const fresh = now - g.ready[s], ready = ease(fresh / 0.25), low = (1 - ready) * (1 - through); // the next ball is brought up from the waist
+    const tall = Math.max(through, cheer), [r, u] = hands[s];
     p.stand(now);
     p.face(sad ? 'ouch' : 'smile');
-    p.root.position.set(LANE[s] * 0.5 + aim * 0.3, up * 0.22 + cheer * 0.16, SEEN);
-    p.body.rotation.y = -aim * 0.2;
-    p.head.rotation.y = -aim * 0.25 + Math.sin(late * 14) * sad * 0.35;
-    p.head.rotation.x = sad * 0.3 - up * 0.15;
-    p.body.rotation.x = sad * 0.12;
-    p.footL.position.y += up * 0.07; p.footR.position.y += up * 0.03;
-    // Hands are in the player's own space, where -x is their right.
-    const through = age < 0.7 ? Math.sin(Math.min(1, age / 0.3) * Math.PI / 2) * Math.min(1, (0.7 - age) / 0.25) : 0;
-    p.right.position.set(-0.46 + through * 0.08, 1.12 + through * 0.72 + cheer * 0.45 - sad * 0.3, 0.18 + through * 0.22);
-    p.left.position.set(0.4, 0.82 + through * 0.6 + cheer * 0.85 - sad * 0.15, 0.1 + through * 0.3);
-    const [r, u, f] = hands[s], dir = [r, u + 0.3 - through * 0.5, f + through * 0.7];
-    point(p.right, dir);
+    p.root.position.set(standing(s, aim), jump * 0.24 + cheer * 0.06, SEEN);
+    p.footL.position.set(0.15, 0.08 + jump * 0.05, -0.06); p.footR.position.set(-0.15, 0.08 + jump * 0.02, 0.1);
+    p.footL.rotation.set(jump * 0.7, 0.15, 0); p.footR.rotation.set(jump * 0.6, -0.15, 0);
+    p.body.position.y -= 0.09 * (1 - tall);
+    p.body.rotation.set(0.14 * (1 - tall) + sad * 0.14, -aim * 0.2, 0);
+    p.head.rotation.set(sad * 0.4 - 0.22 * (1 - sad), -aim * 0.25, 0); // eyes on the rim
+    // Both hands hold the ball at the chest, tilting with the phone, then push it up; the shooting hand stays high. -x is their right.
+    const bx = -r * 0.16, by = 1.28 + (u - 0.6) * 0.1 - low * 0.32, roll = r * 0.5;
+    held.position.set(bx, by, 0.42);
+    p.right.position.set(mix(bx - BALL - 0.01, -0.2, tall), mix(by - 0.03, 1.98, tall) - sad * 0.1, mix(0.38, 0.3, through));
+    p.left.position.set(mix(bx + BALL + 0.01, 0.24, tall), mix(by - 0.03, 1.8 + cheer * 0.18, tall) - sad * 0.1, mix(0.38, 0.24, through));
+    p.right.rotation.z = roll - through * 1.2; p.left.rotation.z = roll; // the palm follows the ball out
 
-    // A new ball pops into the hand when they can shoot again.
-    const fresh = now - g.ready[s];
     for (const coat of sides[s].coatHeld) coat(golden(g, s));
     for (const coat of sides[s].coatThrown) coat(shot?.gold);
     held.visible = fresh >= 0;
-    held.scale.setScalar(Math.min(1, 0.4 + fresh * 5));
+    held.rotation.set(0.3, 0, roll);
 
     mine.visible = theirs.visible = false;
     if (shot) fly(theirs, release(s, shot.aim, true), s, shot, hx, age);
     dots.forEach(d => { d.visible = !!eye && fresh >= 0; });
     if (!eye) return;
-    eye.hold([-0.31 - aim * 0.08, 1.19 + through * 0.12 + cheer * 0.12 - sad * 0.1, 0.78 + through * 0.12], dir);
+    const [ox, oy, oz] = ownBall(aim);
+    eye.hold([ox - 0.128, oy + 0.01 + through * 0.24 + cheer * 0.1 - low * 0.35, oz - 0.05 + through * 0.08], [0, 1, 0]);
+    eye.hand.rotation.z = roll - through * 1.2;
     ownHeld.visible = fresh >= 0;
-    ownHeld.scale.setScalar(Math.min(1, 0.4 + fresh * 5) * 0.5); // smaller than life up close, to leave the view clear
-    eye.cam.position.y = 1.5 + up * 0.1 + cheer * 0.08;
-    eye.cam.rotation.x = 0.17 - sad * 0.06 + up * 0.03;
+    ownHeld.position.set(ox, oy + (u - 0.6) * 0.1 - low * 0.35, oz);
+    ownHeld.rotation.set(0.3, 0, roll);
+    eye.cam.position.y = 1.56 + jump * 0.14 + cheer * 0.03;
+    eye.cam.rotation.x = 0.19 - sad * 0.05;
     if (shot) fly(mine, release(s, shot.aim), s, shot, hx, age);
-    mine.scale.setScalar(Math.min(1, 0.5 + Math.max(0, age / FLIGHT) * 0.5)); // grows from the size held in the hand
-    dots.forEach((d, i) => arc(d.position, release(s, aim), LANE[s] + aim * WIDE, 0.03 + (i + (now * 1.5) % 1) * 0.095));
+    dots.forEach((d, i) => arc(d.position, release(s, aim), LANE[s] + aim * WIDE, 0.06 + (i + (now * 1.5) % 1) * 0.092));
   }
 
   // What your next ball is worth, in your own view only.
   function bonus(x, s, now) {
-    if (golden(g, s) && now >= g.ready[s]) {
-      x.fillStyle = '#ffcf34';
-      x.beginPath(); x.roundRect(-108, 824, 216, 52, 16); x.fill();
-      text(x, 'Gold ball +2', 0, 851, 30, INK);
-    }
-    if (g.streak[s] >= 2) {
-      x.fillStyle = INK;
-      x.beginPath(); x.roundRect(-138, 132, 276, 46, 18); x.fill();
-      text(x, g.streak[s] === 2 ? 'Next basket +1' : `${g.streak[s]} in a row  •  +1`, 0, 156, 26, COLORS[s]);
-    }
+    if (golden(g, s) && now >= g.ready[s]) label(x, 'Gold ball +2', 0, 850);
+    if (g.streak[s] >= 2) label(x, g.streak[s] === 2 ? 'Next basket +1' : `${g.streak[s]} in a row, +1`, 0, 116);
   }
 
   // Points pop up above the hoop, kept inside `half`, the view through `cam`.
   function pop(x, s, now, cam, half) {
     const won = popups[s], old = won ? now - won.at : 9;
     if (old >= 1.1) return;
-    const str = won.miss && s !== cam.userData.side ? 'Miss' : won.str, size = s === cam.userData.side ? 72 : 46;
-    const [px, py] = toStage([LANE[s] + hoopAt(g, now) * WIDE, RIM + 0.95 + old * 0.3, HOOPZ], cam);
-    text(x, '', 0, 0, size); x.lineWidth = 14; x.strokeStyle = INK; x.lineJoin = "round"; // sets the font, so it can be measured
-    const mid = views.length > 1 ? 400 + cam.userData.half * 800 : 800, room = x.measureText(str).width / 2 + 20;
-    const cx = Math.max(half.L + room, Math.min(half.R - room, px - mid));
-    x.strokeText(str, cx, py); text(x, str, cx, py, size, COLORS[s]);
+    const str = won.miss && s !== cam.userData.side ? 'Miss' : won.str, size = s === cam.userData.side ? 44 : 32;
+    const [px, py] = toStage([LANE[s] + hoopAt(g, now) * WIDE, RIM + 0.98 + old * 0.1, HOOPZ], cam);
+    label(x, str, px - (views.length > 1 ? 400 + cam.userData.half * 800 : 800), py, size, COLORS[s], half);
   }
 
   return {

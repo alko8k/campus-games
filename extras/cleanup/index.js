@@ -1,60 +1,46 @@
-import { stage, group, prop } from '../stage.js';
+import { stage, part, mix } from '../stage.js';
 import { rules, names, item, bin } from './rules.js';
 export const TITLE = 'Dorm cleanup';
 export const HOW = 'Tilt to match each item to a bin and flick to toss it. Five in a row earns a bonus.';
-export const create = table => stage(table,rules,build,{from:[0,3.1,5.55],to:[0,0.88,-0.4]});
-const colors=['#e34b59','#4274bd','#138967'];
-function object(parent,i) {
-  const g=group(parent),c=colors[i];
-  if(i===0) {
-    prop(g,'box',c,[0,0,0],[0.38,0.48,0.12]);
-    for(const s of [-1,1]) prop(g,'box',c,[0.235*s,0.12,0],[0.19,0.19,0.12]).rotation.z=-0.47*s;
-    prop(g,'box','#fff4db',[0,-0.08,0.061],[0.38,0.06,0.01]);
-    prop(g,'ball','#fff4db',[0,0.22,0],[0.096,0.053,0.067]);
-  } else if (i===1) {
-    prop(g,'box','#fff2d1',[0,0,0],[0.44,0.53,0.14]);
-    for(const z of [-0.08,0.08]) prop(g,'box',c,[0,0,z],[0.46,0.56,0.03]);
-    prop(g,'box','#fff6d9',[0,0.12,0.1],[0.3,0.075,0.015]);
-    prop(g,'box','#274790',[-0.21,0,0],[0.07,0.56,0.2]);
-  } else {
-    prop(g,'disc',c,[0,-0.06,0],[0.14,0.44,0.14]);
-    prop(g,'ball',c,[0,0.14,0],[0.14,0.13,0.14]);
-    prop(g,'disc','#d9f9fa',[0,0.26,0],[0.07,0.1,0.07]);
-    prop(g,'disc','#fff4db',[0,-0.04,0],[0.145,0.15,0.145]);
-  }
-  return g;
-}
-function build(root,color) {
-  prop(root,'box','#f1cf9c',[0,1.6,-2.5],[7,3.2,0.15]);
-  prop(root,'box','#bd6e4f',[0,0.11,-2.39],[7,0.22,0.08]);
-  const bins=colors.map((c,i)=>{
-    const g=group(root,(i-1)*1.38,0,-0.98);
-    prop(g,'box',c,[0,0.52,0],[1.06,1,0.96]);
-    prop(g,'box','#212b41',[0,1.03,0],[0.91,0.03,0.82]);
-    const badge=object(g,i);
-    badge.position.set(0,0.53,0.54);
-    prop(g,'box','#fffaf4',[0,0.53,0.48],[0.77,0.76,0.04]);
-    return prop(g,'box',color,[0,1.04,0.46],[1.16,0.14,0.12]);
+export const create = table => stage(table, rules, build, { focus: [0, 0.3, 0], reach: 3 });
+
+const THINGS = ['Tee', 'Book', 'Bottle'], BINS = ['Hamper', 'Crate', 'Bin'], APART = 0.78, BACK = -0.75;
+const thing = (root, i) => part(root, THINGS[i], i === 1 && '#8c5a4a', 'FabricCover');
+function build(root, color, me) {
+  const ring = part(root, 'Ring', color);
+  BINS.forEach((name, i) => {
+    part(root, name).position.set((i - 1) * APART, 0, BACK);
+    // What is already inside tells you what goes in.
+    for (let k = 0; k < 3; k++) {
+      const o = thing(root, i), x = (i - 1) * APART + (k - 1) * 0.1;
+      if (i === 0) { o.position.set(x * 1.06 + 0.05, 0.5 + k * 0.012, BACK + 0.13 - k * 0.11); o.rotation.set(1.45, 0, k * 2.3 + 0.4); o.scale.setScalar(0.5); }
+      if (i === 1) { o.position.set(x, 0.47 + k * 0.02, BACK); o.rotation.set(0.15, 0, Math.PI / 2 - 0.06 * k); }
+      if (i === 2) { o.position.set(x, 0.52, BACK + (k % 2) * 0.08); o.rotation.set(0.25, 0, 0.16 * (1 - k)); }
+    }
   });
-  const pile=colors.map((_,i)=>object(root,i));
-  const loose=Array.from({length:9},(_,i)=>{
-    const g=object(root,i%3);
-    g.rotation.set(Math.PI/2,i*0.3,i*2);
-    return g;
+  const held = THINGS.map((_, i) => thing(root, i));
+  held[0].scale.setScalar(0.62);
+  const loose = Array.from({ length: 9 }, (_, i) => {
+    const o = thing(root, i % 3);
+    o.position.set((i % 2 ? 1 : -1) * (1.42 + i * 2 % 3 * 0.12), [0.05, 0.021, 0.037][i % 3], -1.5 + (i >> 1) * 0.5);
+    o.rotation.set(i % 3 === 1 ? 0 : Math.PI / 2, i % 3 === 1 ? i : 0, i % 3 === 1 ? 0 : i * 2);
+    return o;
   });
-  return (p,t,[x])=>{
-    const choice=p.shot?.bin??bin(x);
-    bins.forEach((m,i)=>m.visible=choice===i);
-    const u=p.shot?(t-p.shot.at)/0.48:0;
-    pile.forEach((g,i)=>{
-      g.visible=i===item(p);
-      g.position.set(1.38*u*(choice-1)+(1-u)*x*0.55,0.78+0.24*u+4*u*(1-u),1.25-u*2.23);
-      g.rotation.set(-0.32+Math.PI*2*u,0,0.19*x);
+  me.look(0, 1.62, 1.75, -0.3);
+  return (p, t, [x]) => {
+    const choice = p.shot?.bin ?? bin(x), u = p.shot ? (t - p.shot.at) / 0.48 : 0, i = item(p), ready = t >= p.next;
+    ring.position.set((choice - 1) * APART, 0, BACK);
+    const hand = [0.28 + x * 0.14, 1.17 + Math.sin(Math.min(1, u * 2) * Math.PI) * 0.16, 1.0 - Math.sin(Math.min(1, u * 2) * Math.PI) * 0.1];
+    me.grip(ready && !p.shot);
+    me.hold(hand, [x * 0.2, 1, 0.1 + u * 0.6], [0.46, 1.0, 1.42]);
+    held.forEach((g, k) => {
+      g.visible = k === i && (ready || !!p.shot);
+      const [a, b, c] = mix(hand, [(choice - 1) * APART, 0.45, BACK], u);
+      g.position.set(a, b + 2.2 * u * (1 - u), c);
+      g.rotation.set(-0.15 - Math.PI * 2 * u, 0, (i === 1 ? Math.PI / 2 : 0) - 0.15 * x);
+      if (i === 1) g.position.x -= 0.09 * (1 - u); // held by the spine
     });
-    loose.forEach((g,i)=>{
-      g.visible=i>=p.n%9;
-      g.position.set((i%2?1:-1)*(1.06+(i%3)*0.18),0.16,0.24+i*0.17);
-    });
-    return names[item(p)]+' → '+names[choice]+' • streak '+p.streak;
+    loose.forEach((g, k) => { g.visible = k >= p.n % 9; });
+    return names[i] + ' → ' + names[choice] + ' • streak ' + p.streak;
   };
 }

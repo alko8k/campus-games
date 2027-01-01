@@ -1,12 +1,11 @@
 import { newFight, attack, blocks, tick, EDGE } from './sword-rules.js';
-import { split, scoreboard, text, COLORS, INK } from './draw.js';
+import { split, scoreboard, label, plate, meter, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, eyes, model, paint, point, render, toStage } from './world.js';
 
 export const TITLE = 'Sword fight';
 export const HOW = 'Flick to cut, hold your sword square across a cut to block. Hits in a row push double.';
 
 const HAND = [0.28, -0.42, 1.05], LEN = 0.95; // only used to aim a cut that has no travel (touch, mouse)
-const BLADE = ['#ffd978', '#ff9c8b'];
 const POSES = [[0, 1, 0.2], [0.9, 0.4, 0.2], [-0.9, 0.4, 0.2], [0.7, 0.7, 0.2], [-0.7, 0.7, 0.2]];
 const APART = 0.95, STEP = 0.5, SEA = -1.2, SPLASH = 0.7; // metres from the middle, metres per hit, water height, seconds until they land
 const unit = v => { const k = Math.hypot(...v) || 1; return v.map(q => q / k); };
@@ -19,14 +18,14 @@ export function create(table) {
 
   const scene = newScene({ sun: [7, 9, 2], focus: [0, 0.8, 0], reach: 4.5 });
   bay(scene, { deck: false, sea: SEA, around: true });
-  const fill = new THREE.DirectionalLight('#fff1d6', 1.1);
+  const fill = new THREE.DirectionalLight('#ffffff', 0.7);
   fill.position.set(-4, 4, -8);
 
   const people = [0, 1].map(person);
   const own = views.map(s => eyes(s, people[s]));
-  const sword = s => paint(paint(model('sword', 'Sword'), 'Blade', BLADE[s]), 'Guard', COLORS[s]);
+  const sword = s => paint(model('sword', 'Sword'), 'FabricTint', COLORS[s]);
   const swords = people.map((p, s) => { const o = sword(s); p.right.add(o); return o; });
-  const ownSwords = own.map((e, i) => { const o = sword(views[i]); o.scale.setScalar(0.75); e.hand.add(o); return o; }); // smaller, to leave the rival in plain sight
+  const ownSwords = own.map((e, i) => { const o = sword(views[i]); e.hand.add(o); return o; });
   for (const o of [...people, ...own]) o.root.rotation.order = 'YXZ'; // so x leans them back, whichever way they face
   const drops = Array.from({ length: 26 }, () => model('sword', 'Drop')), ring = model('sword', 'Ring');
   scene.add(fill, model('sword', 'Pier'), ...people.map(p => p.root), ...own.map(e => e.root), ...drops, ring);
@@ -94,23 +93,41 @@ export function create(table) {
     p.stand(now);
     p.face(hurt < 1.3 || t >= 0 ? 'ouch' : 'smile');
     p.root.position.set(0, 0, shown + dir * APART);
-    p.root.rotation.set(hurt < 1 ? -Math.sin(hurt * Math.PI) * 0.3 : 0, s ? 0 : Math.PI, 0);
-    p.body.rotation.y = p.head.rotation.y = -k * 0.4;
-    p.right.position.set(-0.33 - sx * 0.3, 0.94 + sy * 0.25, 0.28 + k * 0.3);
-    p.left.position.set(0.34, 0.84, 0.16 - k * 0.1);
+    p.root.rotation.set(hurt < 1 ? -Math.sin(hurt * Math.PI) * 0.1 : 0, s ? 0 : Math.PI, 0);
+    // On guard: side on, knees bent, sword arm and right foot in front. A cut turns into a short lunge.
+    const rock = hurt < 1 ? Math.sin(hurt * Math.PI) : 0, [r, u] = hands[s];
+    p.body.position.y -= 0.1 + k * 0.05;
+    p.body.position.z += 0.02 + k * 0.13 - rock * 0.08;
+    p.body.rotation.set(0.08 + k * 0.12 - rock * 0.3, 0.5 + k * 0.25 - sx * 0.2, 0);
+    p.head.rotation.set(0.04 - rock * 0.3, sx * 0.1, rock * flash?.v?.[0] * 0.25 || 0);
+    p.footR.position.z += 0.26 + k * 0.26;
+    p.footR.position.y += Math.sin(Math.min(1, k * 1.2) * Math.PI) * 0.05;
+    p.footL.position.x += 0.06;
+    p.footL.position.z -= 0.26;
+    p.footL.rotation.y = 0.9;
+    p.right.position.set(-0.2 - sx * 0.3 - r * 0.08, 1.06 + sy * 0.25 + (u - 0.6) * 0.1, 0.5 + k * 0.2);
+    p.left.position.set(0.3, 1.0, -0.22 - k * 0.12);
     point(p.right, swung(s, hands[s], now));
     if (t < 0) return;
     if (t < 1.5) {
-      // Stumble off the end, flat on their back into the water.
-      p.root.position.set(0, Math.max(-3, 1.6 * t - 4 * t * t), shown + dir * (APART + Math.min(t, 0.9)));
-      p.root.rotation.x = -Math.min(1.7, t * 2.4);
-      p.left.position.y += 0.5 * Math.min(1, t * 4);
+      // A step back into nothing, then over backwards into the water.
+      const over = Math.min(1, t * 2.4);
+      p.root.position.set(0, Math.max(-3, 1.1 * t - 4.2 * t * t), shown + dir * (APART + Math.min(t, 0.9)));
+      p.root.rotation.x = -over * 1.5;
+      p.body.rotation.x = 0.3 * over;
+      p.left.position.set(0.55, 1.0 + 0.5 * over, 0.1);
+      p.right.position.set(-0.5, 1.1 + 0.4 * over, 0.25);
+      p.footR.position.set(-0.14, 0.1 + 0.3 * over, 0.3);
+      p.footL.position.set(0.14, 0.1 + 0.15 * over, 0.1);
     } else {
-      // ...and bob back up, soggy.
-      const up = Math.min(1, (t - 1.5) * 3);
-      p.root.position.set(0, SEA - 2.2 + up * 1.15 + Math.sin(now * 4) * 0.05, splashZ(s));
+      // ...and back up to the shoulders, treading water.
+      const up = Math.min(1, (t - 1.5) * 3), tread = Math.sin(now * 4);
+      p.root.position.set(0, SEA - 2.4 + up * 1.1 + tread * 0.03, splashZ(s));
       p.root.rotation.x = 0;
-      p.head.rotation.x = -0.45;
+      p.head.rotation.x = -0.35;
+      p.left.position.set(0.5 + tread * 0.08, 1.28, 0.28);
+      p.footL.position.set(0.12, 0.2 + tread * 0.1, -0.1);
+      p.footR.position.set(-0.12, 0.2 - tread * 0.1, 0);
     }
   }
 
@@ -121,7 +138,8 @@ export function create(table) {
       const a = i * 2.4, out = 0.45 + (i % 5) * 0.22, vy = 2.4 + (i % 7) * 0.45, y = vy * t - 4.9 * t * t;
       d.visible = on && y > -0.05;
       d.position.set(Math.cos(a) * (0.25 + out * t), SEA + y, z + Math.sin(a) * (0.25 + out * t));
-      d.scale.setScalar(1.1 + (i % 3) * 0.5);
+      d.rotation.y = i;
+      d.scale.setScalar(1 + (i % 3) * 0.4);
     });
     ring.visible = on && t < 1.4;
     ring.position.set(0, SEA + 0.03, z);
@@ -134,10 +152,10 @@ export function create(table) {
     const jolt = flash && now - flash.at < 0.3 ? Math.sin((now - flash.at) / 0.3 * Math.PI) : 0, tip = Math.min(1, Math.max(0, t) / 0.8);
     e.root.position.copy(root.position);
     e.root.rotation.copy(root.rotation);
-    e.hold([(views.length > 1 ? -0.24 : -0.32) - sx * 0.4, 1.04 + sy * 0.25, 0.72 + k * 0.15], swung(s, hands[s], now));
-    e.cam.position.set(0, 1.52, 0.02 + k * 0.06 - jolt * 0.05);
+    e.hold([(views.length > 1 ? -0.22 : -0.3) - sx * 0.4, 1.2 + sy * 0.25, 0.6 + k * 0.1], swung(s, hands[s], now));
+    e.cam.position.set(0, 1.53 - k * 0.04, 0.1 + k * 0.12 - jolt * 0.08);
     // A hit already rocks the whole body back, so the eyes make up for most of it.
-    e.cam.rotation.x = -0.1 + (sunk ? tip * 0.55 : root.rotation.x * 0.7 - tip * 0.4) + (flash?.type === 'hit' ? 0 : jolt * 0.05);
+    e.cam.rotation.x = -0.1 + (sunk ? tip * 0.55 : root.rotation.x * 0.5 - tip * 0.4) + (flash?.type === 'hit' ? 0 : jolt * 0.05);
     e.cam.rotation.z = flash?.type === 'hit' && flash.side !== s ? jolt * flash.v[0] * 0.09 : -sx * 0.03;
   }
 
@@ -145,7 +163,7 @@ export function create(table) {
   function trailOf(x, i, s, now) {
     if (trail[i][s].at(-1)?.now === now) return; // paused
     const t = trail[i][s], { cam } = own[i], blade = views[i] === s ? ownSwords[i] : swords[s];
-    const a = toStage(blade.localToWorld(mid.set(0, 0.45, 0)), cam), b = toStage(blade.localToWorld(tip.set(0, 0.97, 0)), cam);
+    const a = toStage(blade.localToWorld(mid.set(0, 0.5, 0)), cam), b = toStage(blade.localToWorld(tip.set(0, 0.95, 0)), cam);
     if (a[2] < 0 || b[2] < 0) return void (t.length = 0); // behind the eyes
     t.push({ a, b, now });
     while (now - t[0].now > 0.12) t.shift();
@@ -166,10 +184,10 @@ export function create(table) {
       const [cx, cy] = mine ? toStage([0, 1.15, shown - dirOf(side) * APART], cam) : [middle, 450];
       const r = mine ? 190 : 420, dx = way * vx * r, dy = -vy * r, w = 26 * (1 - p), nx = -vy * w, ny = -way * vx * w;
       x.beginPath(); x.moveTo(cx - dx, cy - dy); x.lineTo(cx + nx, cy + ny); x.lineTo(cx + dx, cy + dy); x.lineTo(cx - nx, cy - ny); x.closePath();
-      x.fillStyle = mine ? '#fff' : '#ff3b30'; x.fill(); x.strokeStyle = INK; x.lineWidth = 4; x.stroke();
+      x.fillStyle = mine ? '#fff' : COLORS[flash.side]; x.fill();
     } else {
       const [cx, cy] = toStage([0, 1.4, shown], cam);
-      x.strokeStyle = '#fff3a0'; x.lineWidth = 12 * (1 - p); x.lineCap = 'round';
+      x.strokeStyle = '#fff'; x.lineWidth = 5 * (1 - p);
       for (let i = 0; i < 12; i++) {
         const a = i * Math.PI / 6 + 0.2, r = 25 + p * (i % 2 ? 170 : 100) * (flash.perfect ? 2 : 1);
         x.beginPath(); x.moveTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); x.lineTo(cx + Math.cos(a) * (r + 45), cy + Math.sin(a) * (r + 45)); x.stroke();
@@ -233,22 +251,21 @@ export function create(table) {
       render(scene, own.map(e => e.cam), now);
       split(x, view, (side, part) => {
         const i = views.indexOf(side), { cam } = own[i], middle = views.length > 1 ? 400 + i * 800 : 800;
-        if (cam.getWorldPosition(mid).y < SEA) { x.fillStyle = 'rgb(30 110 150 / .7)'; x.fillRect(part.L, part.T, part.R - part.L, part.B - part.T); }
+        if (cam.getWorldPosition(mid).y < SEA) { x.fillStyle = 'rgb(111 139 153 / .7)'; x.fillRect(part.L, part.T, part.R - part.L, part.B - part.T); }
         x.translate(-middle, 0); // back to stage units, still clipped to this half
         for (const s of [0, 1]) trailOf(x, i, s, now);
         effects(x, side, cam, middle, now);
         const left = g.counterUntil[side] - now - table.delay; // time to cut back after a block
         if (left <= 0 || g.phase !== 'fight') return;
-        x.fillStyle = INK; x.beginPath(); x.roundRect(middle - 150, 790, 300, 84, 24); x.fill();
-        text(x, 'Cut back!', middle, 819, 36);
-        x.fillStyle = COLORS[side]; x.fillRect(middle - 124, 846, 248 * left / 0.95, 12);
+        label(x, 'Cut back!', middle, 810, 34);
+        meter(x, middle - 100, 848, 200, 6, left / 0.95, COLORS[side]);
       }, views);
       scoreboard(x, g.rounds, [nameOf(0), nameOf(1)]);
-      const w = 440 / (EDGE * 2), edge = 800 + g.push * w;
-      x.fillStyle = INK; x.beginPath(); x.roundRect(572, 128, 456, 34, 17); x.fill();
-      x.fillStyle = COLORS[0]; x.fillRect(580, 136, edge - 580, 18);
-      x.fillStyle = COLORS[1]; x.fillRect(edge, 136, 1020 - edge, 18);
-      x.fillStyle = '#fff'; x.fillRect(edge - 4, 130, 8, 30);
+      const part = 0.5 + g.push / (EDGE * 2);
+      plate(x, 580, 88, 440, 24);
+      meter(x, 590, 97, 420, 6, 1, COLORS[1]);
+      meter(x, 590, 97, 420, 6, part, COLORS[0]);
+      x.fillStyle = INK; x.fillRect(588 + 420 * part, 92, 4, 16);
     },
   };
 }

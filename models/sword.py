@@ -1,62 +1,51 @@
-"""Sword fight: a foam practice sword, the pier it happens on, and the splash."""
+"""Sword fight: a padded training sword, the platform over the sea, and the splash."""
 from kit import *
 
-# ---- sword ---- origin in the fist, blade straight up, broad side facing front and back
-blade_m, ridge_m = mat("Blade", "#ffd978", 0.55), mat("Ridge", "#fbfaf5", 0.55)
-wrap, band, metal = mat("Grip", "#8a5a34", 0.7), mat("Wrap", "#4f3120", 0.7), mat("Guard", YELLOW, 0.4)
-BASE, TIP, ROUND = 0.11, 0.97, 0.09
-half = [(1, 0), (0.9, 0.62), (0.62, 0.86), (0.2, 0.92), (0, 1)]
-ring = half + [(-x, y) for x, y in half[-2::-1]] + [(-x, -y) for x, y in half[1:]] + [(x, -y) for x, y in half[-2:0:-1]]
-zs = [BASE + (TIP - ROUND - BASE) * i / 6 for i in range(7)] + [TIP - ROUND + ROUND * math.sin(i / 8 * math.pi / 2) for i in range(1, 9)]
-bm = bmesh.new()
-rows = []
-for z in zs:
-    k = math.sqrt(max(0.012, 1 - (max(0, z - TIP + ROUND) / ROUND) ** 2))
-    w = (0.074 - 0.01 * (z - BASE)) * k
-    rows.append([bm.verts.new((x * w, y * 0.032 * min(1, k * 1.6), z)) for x, y in ring])
-for a, b in zip(rows, rows[1:]):
-    for i in range(len(ring)):
-        bm.faces.new((a[i], a[i - 1], b[i - 1], b[i]))
-bm.faces.new(rows[0])
-bm.faces.new(rows[-1][::-1])
-bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-me = bpy.data.meshes.new("blade")
-bm.to_mesh(me)
-bm.free()
-blade = bpy.data.objects.new("blade", me)
-bpy.context.collection.objects.link(blade)
-me.materials.append(blade_m)
-me.shade_smooth()
-me.set_sharp_from_angle(angle=0.7)
+# ---- sword ---- origin in the fist, blade straight up, broad side facing front and back. 1.1 m from end to end.
+BASE, TIP, ROUND = 0.085, 0.95, 0.03
+def foam(name, m, low, high, grow=0.0):
+    """A length of padded blade: an oval tube, domed at the tip."""
+    top = [(1, high), (0, high)] if high < TIP else [(math.cos(a), TIP - ROUND + ROUND * math.sin(a)) for a in [i / 8 * math.pi / 2 for i in range(9)]]
+    o = lathe(name, m, [(0, low), (1, low)] + top, sides=28)
+    for v in o.data.vertices:
+        v.co.x *= 0.0235 + grow - 0.003 * (v.co.z - BASE)
+        v.co.y *= 0.0165 + grow
+    o.data.set_sharp_from_angle(angle=0.9)
+    return o
 
-sword = [blade,
-         box("ridge", ridge_m, (0, 0, (BASE + TIP - 0.12) / 2), (0.018, 0.070, TIP - BASE - 0.14), round=0.008),
-         box("guard", metal, (0, 0, 0.11), (0.25, 0.085, 0.055), round=0.024),
-         cyl("grip", wrap, (0, 0, -0.01), 0.033, 0.21, sides=16),
-         ball("pommel", metal, (0, 0, -0.14), 0.05, detail=16)]
-sword += [ball("knob", metal, (s * 0.128, 0, 0.11), 0.038, detail=14) for s in (-1, 1)]
-sword += [tube("band", band, [(0.034 * math.cos(a), 0.034 * math.sin(a), z + 0.008 * math.cos(a)) for a in [i * math.tau / 14 for i in range(14)]], 0.008, closed=True) for z in (-0.095, -0.06, -0.025, 0.01, 0.045, 0.078)]
-join("Sword", *sword)
+blade, tint, seam = mat("Blade", "#dcdedd"), mat("FabricTint", BLUE), mat("Seam", STEEL, 0.6)
+wrap, rubber = mat("LeatherGrip", "#26282b"), mat("RubberGuard", RUBBER)
+guard = cyl("guard", rubber, (0, 0, 0.078), 0.043, 0.014, round=0.005, sides=40)
+for v in guard.data.vertices:
+    v.co.y *= 0.8
+join("Sword", foam("blade", blade, BASE, TIP - 0.24), foam("tint", tint, TIP - 0.24, TIP), foam("seam", seam, TIP - 0.243, TIP - 0.237, 0.0006), foam("cuff", seam, BASE, BASE + 0.05, 0.0012), guard,
+     cyl("grip", wrap, (0, 0, -0.03), 0.0145, 0.21, sides=20, round=0.003),
+     tube("turns", wrap, [(0.0145 * math.cos(a), 0.0145 * math.sin(a), 0.065 - 0.19 * a / (22 * math.pi)) for a in [i * math.tau / 12 for i in range(133)]], 0.0016),
+     cyl("pommel", rubber, (0, 0, -0.143), 0.019, 0.022, round=0.006, sides=24))
 
-# ---- pier ---- 2 m wide, deck top at zero, long along Y
-planks = [mat("Plank0", "#d3a878", 0.75), mat("Plank1", "#c4935f", 0.75), mat("Plank2", "#ddb98d", 0.75)]
-dark, rope, iron = mat("Trunk", "#6a4a34", 0.9), mat("Rope", "#e8d6ac", 0.95), mat("Iron", "#2b3f58", 0.4, 0.3)
-HALF = 2.75
-pier = [box("plank", random.choice(planks), (random.uniform(-0.02, 0.02), -HALF + 0.125 + i * 0.25, -0.045), (2.04, 0.232, 0.09), round=0.018, steps=2) for i in range(22)]
-pier += [box("nail", iron, (s * 0.84, -HALF + 0.125 + i * 0.25, 0.001), (0.03, 0.03, 0.006), round=0.002, steps=1) for i in range(22) for s in (-1, 1)]
-pier += [box("beam", dark, (s * 0.9, 0, -0.19), (0.14, HALF * 2 - 0.04, 0.2), round=0.025) for s in (-1, 1)]
-ys = [-HALF + 0.06, -0.9, 0.9, HALF - 0.06]
+# ---- platform ---- a concrete slab 2.2 m wide on steel piles, top at zero, long along Y, with a fencing strip on it
+HALF, WIDE = 2.75, 2.2
+concrete, core, steel, strip, line = [mat("Concrete0", CONCRETE), mat("Concrete1", "#d2d3d0")], mat("ConcreteBase", "#a9acab"), mat("Steel", STEEL, 0.45, 0.3), mat("RubberStrip", "#7d858a"), mat("Line", WHITE, 0.6)
+part = HALF * 2 / 3
+pier = [box("slab", concrete[i % 2], (0, -HALF + part * (i + 0.5), -0.09), (WIDE, part - 0.006, 0.18), round=0.012, steps=2) for i in range(3)]
+pier += [box("core", core, (0, 0, -0.11), (WIDE - 0.03, HALF * 2 - 0.03, 0.13), round=0),
+         box("strip", strip, (0, 0, 0.002), (1.5, HALF * 2 - 0.16, 0.008), round=0.003, steps=1)]
+for y, w in ((0, 0.05), (-0.95, 0.03), (0.95, 0.03), (-HALF + 0.6, 0.03), (HALF - 0.6, 0.03)):
+    pier.append(box("line", line, (0, y, 0.0064), (1.5, w, 0.001), round=0))
 for s in (-1, 1):
-    x = s * 1.1
-    for y in ys:
-        pier += [cyl("post", dark, (x, y, -0.75), 0.095, 2.5, round=0.02, sides=14), cyl("cap", planks[2], (x, y, 0.53), 0.115, 0.07, round=0.025, sides=14),
-                 tube("tie", rope, [(x + 0.102 * math.cos(a), y + 0.102 * math.sin(a), 0.4) for a in [i * math.tau / 16 for i in range(16)]], 0.022, closed=True)]
-    for a, b in zip(ys, ys[1:]):
-        pier.append(tube("rail", rope, [(x, a + (b - a) * i / 12, 0.41 - 0.14 * math.sin(math.pi * i / 12)) for i in range(13)], 0.022))
+    pier += [box("line", line, (s * 0.735, 0, 0.0064), (0.03, HALF * 2 - 0.16, 0.001), round=0),
+             box("beam", steel, (s * 0.8, 0, -0.28), (0.12, HALF * 2 - 0.5, 0.2), round=0.008, steps=2)]
+    pier += [cyl("pile", steel, (s * 0.8, y, -1.9), 0.09, 3.1, round=0, sides=28) for y in (-1.9, 1.9)]
 join("Pier", *pier)
 
-# ---- splash ----
-foam = mat("Foam", "#eaf7ff", 0.3)
-lathe("Drop", foam, [(0, -0.06), (0.045, -0.045), (0.06, -0.01), (0.045, 0.03), (0.018, 0.075), (0, 0.11)], sides=10)
-tube("Ring", foam, [(math.cos(a), math.sin(a), 0) for a in [i * math.tau / 40 for i in range(40)]], 0.04, closed=True)
+# ---- splash ---- a handful of droplets thrown up together, and the foam where someone went in
+white = mat("Foam", "#f3f6f7", 0.25)
+def bead():
+    r = random.uniform(0.006, 0.02)
+    return ball("bead", white, Vector([random.gauss(0, 1) for _ in range(3)]).normalized() * random.uniform(0.02, 0.17), (r, r, r * 1.25), detail=8)
+join("Drop", *[bead() for _ in range(18)])
+ring = lathe("Ring", mat("Ripple", "#f3f6f7", 0.25, alpha=0.5), [(0.95, 0), (0.98, 0.008), (1.0, 0.01), (1.02, 0)], sides=72)
+for v in ring.data.vertices:
+    a = math.atan2(v.co.y, v.co.x)
+    v.co *= 1 + 0.03 * math.sin(a * 7) + 0.02 * math.sin(a * 17 + 1)
 export()

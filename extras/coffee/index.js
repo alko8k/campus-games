@@ -1,43 +1,32 @@
-import { stage, group, prop } from '../stage.js';
+import { stage, part } from '../stage.js';
 import { lane, rules } from './rules.js';
 export const TITLE = 'Coffee run';
 export const HOW = 'Steer through gates and tilt forward or back to keep the cup level.';
-export const create = table => stage(table, rules, build, { from:[0,3.7,5.9], to:[0,0.85,0], top:'#61b5d4', low:'#ffdda2' });
+export const create = table => stage(table, rules, build, { deck: false, focus: [0, 0.5, -3], reach: 5 });
 
-function build(root, color) {
-  prop(root, 'box', '#d2ae89', [0,0,-6], [4.6,0.08,22]);
-  const cup = group(root);
-  prop(cup,'disc','#fff0d8',[0,0,0],[0.33,0.82,0.33]);
-  prop(cup,'disc',color,[0,0,0],[0.345,0.44,0.345]);
-  prop(cup,'disc','#603529',[0,0.42,0],[0.31,0.035,0.31]);
-  for (let i=0;i<3;i++) prop(cup,'ball','#ecd3ac',[0,0.44,-0.15+i*0.12],[0.1+i*0.025,0.01,0.04]);
-  const drops = Array.from({length:5}, () => prop(cup,'ball','#824527',[0,0,0],[0.045,0.07,0.045]));
-  const gates = [0,1,2].map(() => {
-    const g = group(root);
-    for (const side of [-1,1]) {
-      prop(g,'disc','#114b46',[side*0.86,0.8,0],[0.056,1.6,0.056]);
-      prop(g,'ball',color,[side*0.86,1.66,0],[0.12,0.12,0.12]);
-    }
-    prop(g,'box','#147568',[0,1.52,0],[1.74,0.18,0.11]);
-    return g;
-  });
-  const buildings = Array.from({length:10},(_,i)=>{
-    const g=group(root,i%2?3.3:-3.3);
-    prop(g,'box',i%3?'#be6c55':'#f5c075',[0,1.5,0],[1.9,3,2.3]);
-    for (const y of [1,2]) prop(g,'box','#284056',[i%2?-0.96:0.96,y,0],[0.05,0.5,1.7]);
-    prop(g,'box','#fff1d9',[0,3,0],[2,0.18,2.4]);
-    return g;
-  });
-  return (p,t)=>{
-    cup.position.set(p.x*1.45,0.6+0.06*Math.sin(9*t),1.4);
-    cup.rotation.x = p.tilt*0.75;
-    drops.forEach((d,i)=>{
-      const u=(t*3+i/5)%1;
-      d.visible=Math.abs(p.tilt)>0.23;
-      d.position.set(Math.sin(i)*0.12,0.4-u*u*0.9,Math.sign(p.tilt)*(0.32+0.32*u));
+const WIDE = 1.45, PACE = 2.6, MUG = [0.15, 1.33, -0.56]; // metres for a full tilt, metres a second, and the hand from the feet
+function build(root, color, me) {
+  const pier = part(root, 'Pier');
+  part(me.hand, 'Mug', color, 'Glaze');
+  const coffee = part(me.hand, 'Coffee');
+  const drops = Array.from({ length: 7 }, () => part(root, 'Drop'));
+  const gates = [-1, 0, 1, 2].map(() => part(root, 'Gate', color));
+  return (p, t) => {
+    const x = p.x * WIDE, lean = p.tilt * 0.75, step = Math.sin(t * 9), y = MUG[1] + step * 0.008;
+    me.look(x, 1.62 + step * 0.012, 0, -0.2);
+    me.hold([x + MUG[0], y, MUG[2]], [0, Math.cos(lean), -Math.sin(lean)], [x + 0.3, 1.12, -0.12]);
+    coffee.position.set(0.096, 0.042, 0);
+    coffee.rotation.x = lean * 0.45; // the coffee tries to stay level
+    drops.forEach((d, i) => {
+      const u = (t * 2.6 + i / 7) % 1, way = Math.sign(p.tilt), dip = Math.abs(lean);
+      d.visible = Math.abs(p.tilt) > 0.23;
+      d.position.set(x + MUG[0] - 0.096 + Math.sin(i * 2.3) * 0.025, y + 0.068 * Math.cos(dip) - 0.06 * Math.sin(dip) - u * u * 0.35, MUG[2] + way * (0.062 * Math.cos(dip) + 0.068 * Math.sin(dip) + 0.05 * u)); // over the low side of the rim
     });
-    gates.forEach((g,i)=>g.position.set(1.45*lane(p.gate+i),0,1.4-2.6*((p.gate+1+i)*2-t)));
-    buildings.forEach((g,i)=>g.position.z=(Math.floor(i/2)*3.6+t*2.6)%18-14);
-    return Math.abs(p.tilt)<0.23 ? 'Level • keep it steady' : p.tilt>0 ? 'Tilt forward ↓' : 'Tilt back ↑';
+    gates.forEach((g, i) => {
+      g.visible = p.gate + i > 0;
+      if (g.visible) g.position.set(lane(p.gate + i - 1) * WIDE, 0, -PACE * ((p.gate + i) * 2 - t));
+    });
+    pier.position.z = t * PACE % 6 - 12;
+    return Math.abs(p.tilt) < 0.23 ? 'Level • keep it steady' : p.tilt > 0 ? 'Tilt forward ↓' : 'Tilt back ↑';
   };
 }

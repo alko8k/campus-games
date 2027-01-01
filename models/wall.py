@@ -1,105 +1,89 @@
-"""Climbing wall: a stackable tower section, holds, the top platform, a finish flag, a crash mat and the arrow badge."""
+"""Climbing wall: a stackable plywood section, holds, the top, a finish flag, a crash mat and the arrow badge."""
 from kit import *
+from mathutils import noise
 
-boards = [mat(f"Board{i}", c, 0.72) for i, c in enumerate(["#c9925a", "#bd864f", "#d49f66", "#c28c57"])]
-beam, dark, bolt = mat("Beam", "#8a5a34", 0.75), mat("Dark", "#6b4427", 0.8), mat("Bolt", "#9aa6b2", 0.3, 0.8)
-white, ink, navy = mat("White", WHITE, 0.4), mat("Ink", INK, 0.35), mat("Navy", "#2b4a75", 0.6)
-W, H, D = 3.8, 3.0, 1.1
+W, H, D = 4.1, 3.0, 1.3
+ply = [mat("Oak0", "#dfd5c1"), mat("Oak1", "#dacfb9")]
+shell, dark, steel, white = mat("ConcreteShell", "#dfe0dd"), mat("Dark", "#3a3f44", 0.8), mat("Steel", STEEL, 0.45, 0.3), mat("White", WHITE, 0.5)
 
+# ---- one section ---- front face on y = 0, solid back to y = D, bottom on z = 0
+parts = [box("shell", shell, (0, D / 2 + 0.02, H / 2), (W, D, H), round=0), box("gap", dark, (0, 0.016, H / 2), (W, 0.01, H), round=0)]
+COLS, ROWS = 3, 2
+w, h = W / COLS, H / ROWS
+for i in range(COLS):
+    for j in range(ROWS):
+        parts.append(box("sheet", ply[(i + j) % 2], (-W / 2 + (i + 0.5) * w, 0.01, (j + 0.5) * h), (w - 0.005, 0.02, h - 0.005), round=0.0015, steps=1))
+# The grid of sockets that holds are bolted to.
+step = w / 6
+bm = bmesh.new()
+for i in range(COLS * 6):
+    for j in range(round(H / 0.25)):
+        x, z = -W / 2 + (i + 0.5) * step, (j + 0.5) * 0.25
+        bm.faces.new([bm.verts.new((x + 0.007 * math.cos(a), -0.0006, z + 0.007 * math.sin(a))) for a in [k * math.tau / 10 for k in range(10)]])
+me = bpy.data.meshes.new("sockets")
+bm.to_mesh(me)
+bm.free()
+sockets = bpy.data.objects.new("sockets", me)
+bpy.context.collection.objects.link(sockets)
+me.materials.append(dark)
+join("Wall", *parts, sockets)
 
-def stud(x, y, z, r=0.035):
-    return cyl("bolt", bolt, (x, y, z), r, 0.04, rot=(math.pi / 2, 0, 0), round=0.01, sides=10)
+# ---- holds ---- origin where they meet the wall, top edge about 4 cm up, 7 cm deep. The game colours them, so they are white here.
+resin, bolt = mat("ConcreteHold", "#ffffff"), mat("Bolt", "#8b9093", 0.35, 0.8)
+def hold(name, size, lip, seed, bolt_at=0.0):
+    """A lump of resin, flat where it meets the wall. lip scoops the top, so fingers have an edge to curl over."""
+    o = ball(name, resin, size=size, detail=30)
+    sx, sy, sz = size
+    for v in o.data.vertices:
+        x, y, z = v.co
+        n = noise.noise(Vector((x * 11 + seed, y * 11, z * 11))) * 0.2 + noise.noise(Vector((x * 30 + seed, y * 30, z * 30))) * 0.05
+        v.co = Vector((x * (1 + n), min(0, y) * (1 + n * 0.6), z * (1 + n)))
+        if z > 0:
+            v.co.z -= lip * (z / sz) * max(0, 1 - abs(-y / sy - 0.25) * 2.2)
+        v.co.z = max(-sz * 0.95, min(0.042, v.co.z))
+    depth = max(-v.co.y for v in o.data.vertices if abs(v.co.x - bolt_at) < 0.02 and abs(v.co.z + 0.008) < 0.02)
+    join(name, o, cyl("bolt", bolt, (bolt_at, -depth + 0.002, -0.008), 0.01, 0.012, rot=(math.pi / 2, 0, 0), sides=12, round=0.002))
 
+hold("HoldA", (0.095, 0.078, 0.055), 0.035, 3)
+hold("HoldB", (0.075, 0.082, 0.07), 0.03, 11)
+hold("HoldC", (0.115, 0.07, 0.048), 0.025, 23)
+hold("HoldD", (0.085, 0.076, 0.085), 0.03, 31, 0.01)
+hold("HoldFoot", (0.055, 0.062, 0.042), 0.008, 47)
 
-# ---- one section ---- front face on y = 0, the frame runs back to y = D, bottom on z = 0
-parts = []
-n = 10
-for i in range(n):
-    x = -W / 2 + (i + 0.5) * W / n
-    parts.append(box("board", boards[(i * 3 + i // 3) % 4], (x, 0.05, H / 2), (W / n - 0.018, 0.1, H - 0.01), round=0.018, steps=2))
-parts.append(box("back", dark, (0, 0.12, H / 2), (W - 0.04, 0.05, H - 0.02), round=0))
-parts.append(box("cross", beam, (0, -0.012, 0.07), (W + 0.04, 0.05, 0.14), round=0.014, steps=2))
-for x in (-1.75, -0.95, 0.95, 1.75):
-    parts += [stud(x, -0.04, 0.07), stud(x, -0.005, 1.55, 0.024), stud(x, -0.005, 2.9, 0.024)]
-for s in (-1, 1):
-    x = s * (W / 2 + 0.07)
-    for y in (0.07, D):
-        parts.append(box("post", beam, (x, y, H / 2), (0.17, 0.17, H), round=0.025, steps=2))
-    for z in (0.08, 1.55):
-        parts.append(box("rung", beam, (x, D / 2, z), (0.1, D, 0.13), round=0.016, steps=2))
-        parts += [cyl("pin", bolt, (x + s * 0.09, y, z), 0.04, 0.04, rot=(0, math.pi / 2, 0), sides=10) for y in (0.07, D)]
-    parts.append(tube("brace", dark, [(x, 0.1, 0.15), (x, D - 0.03, 1.48)], 0.05))
-    parts.append(tube("brace", dark, [(x, D - 0.03, 1.62), (x, 0.1, H - 0.06)], 0.05))
-    parts.append(tube("brace", dark, [(x, D, 0.1), (0, D, H - 0.1)], 0.045))
-parts.append(box("rung", beam, (0, D, 0.08), (W, 0.1, 0.13), round=0.016, steps=2))
-join("Wall", *parts)
-
-# ---- holds ---- origin where they meet the wall, bulging towards the climber
-def hold(name, color, blobs):
-    m = mat(name + "M", color, 0.35)
-    bits = [ball("b", m, at, size, rot=(0, turn, 0), detail=16) for at, size, turn in blobs]
-    top = min(at[1] - size[1] for at, size, _ in blobs)
-    at = blobs[0][0]
-    bits.append(stud(at[0], top + 0.008, at[2], 0.03))
-    join(name, *bits)
-
-
-hold("HoldA", "#22b8b0", [((0, -0.035, 0), (0.15, 0.085, 0.085), 0.25), ((0.07, -0.03, 0.035), (0.07, 0.06, 0.06), 0)])
-hold("HoldB", "#e8559a", [((0, -0.04, 0), (0.12, 0.09, 0.11), 0), ((0, -0.07, 0.055), (0.13, 0.065, 0.045), 0)])
-hold("HoldC", "#7ccf3f", [((0, -0.03, -0.01), (0.13, 0.08, 0.075), -0.3), ((-0.05, -0.03, 0.05), (0.075, 0.065, 0.07), 0), ((0.085, -0.025, -0.035), (0.07, 0.055, 0.05), 0.4)])
-hold("HoldD", "#3f7be0", [((0, -0.04, 0), (0.17, 0.08, 0.06), 0.1), ((-0.12, -0.03, -0.012), (0.065, 0.075, 0.07), 0), ((0.12, -0.03, 0.012), (0.065, 0.075, 0.07), 0)])
-
-# ---- the top ---- platform at z = 0 with a rail behind and at the sides
-parts = [box("floor", boards[i % 4], (-W / 2 - 0.1 + (i + 0.5) * 0.4, 0.6, -0.05), (0.385, 1.3, 0.1), round=0.015, steps=2) for i in range(10)]
-parts.append(box("lip", beam, (0, -0.07, -0.08), (W + 0.3, 0.1, 0.18), round=0.035))
-parts += [stud(x * 0.6, -0.125, -0.08) for x in range(-3, 4)]
-posts = [(-1.98, 0.1), (-1.98, 1.18), (-0.66, 1.18), (0.66, 1.18), (1.98, 1.18), (1.98, 0.1)]
-for x, y in posts:
-    parts += [box("post", beam, (x, y, 0.5), (0.13, 0.13, 1.0), round=0.022, steps=2), ball("cap", white, (x, y, 1.04), 0.085, detail=14)]
-for z in (0.55, 0.92):
-    parts.append(tube("rail", white, [(x, y, z) for x, y in posts], 0.038))
-flags = [mat(f"Bunt{i}", c, 0.6) for i, c in enumerate(["#e8559a", "#22b8b0", "#3f7be0", "#7ccf3f"])]
-for i in range(14):
-    x = -1.82 + i * 0.28
-    o = slab("bunt", flags[i % 4], [(-0.1, 0), (0, -0.22), (0.1, 0)], 0.012, round=0)
-    o.rotation_euler = (math.pi / 2, 0, 0)
-    o.location = (x, 1.12, 0.9)
-    parts.append(bake(o))
+# ---- the top ---- a landing at z = 0 with a slim steel rail behind
+parts = [box("floor", mat("Concrete0", CONCRETE), (0, D / 2, -0.03), (W, D + 0.04, 0.06), round=0.006, steps=2)]
+back = D - 0.06
+parts += [cyl("post", steel, ((i - 2) * W / 5, back, 0.55), 0.016, 1.1, sides=16, round=0) for i in range(5)]
+parts += [tube("rail", steel, [(-W / 2, back, z), (W / 2, back, z)], r) for z, r in ((0.3, 0.006), (0.55, 0.006), (0.8, 0.006), (1.1, 0.02))]
 join("Top", *parts)
 
 # ---- finish flag ---- the pole goes straight up from the hand
-cloth = mat("Flag", CORAL, 0.55)
+cloth = mat("Flag", VERMILION)
 bm = bmesh.new()
-cols = [[bm.verts.new((0.02 + u * 0.72, 0.07 * math.sin(u * 7.5) * u, z)) for z in (0.96 + 0.3 * u, 1.42 - 0.06 * u)] for u in [i / 16 for i in range(17)]]
+cols = [[bm.verts.new((0.01 + u * 0.42, 0.04 * math.sin(u * 7.5) * u, z - 0.05 * u * u)) for z in (0.52, 0.66, 0.8)] for u in [i / 16 for i in range(17)]]
 for a, b in zip(cols, cols[1:]):
-    bm.faces.new([a[0], b[0], b[1], a[1]])
+    for k in range(2):
+        bm.faces.new([a[k], b[k], b[k + 1], a[k + 1]])
 me = bpy.data.meshes.new("cloth")
 bm.to_mesh(me)
 bm.free()
+me.shade_smooth()
 o = bpy.data.objects.new("cloth", me)
 bpy.context.collection.objects.link(o)
 o.data.materials.append(cloth)
 cloth.use_backface_culling = False
-join("Flag", cyl("pole", white, (0, 0, 0.66), 0.026, 1.6, sides=14), ball("knob", mat("Gold", "#ffd766", 0.25, 0.6), (0, 0, 1.49), 0.065, detail=16), o)
+join("Flag", cyl("pole", white, (0, 0, 0.36), 0.009, 0.92, sides=16, round=0.003), o)
 
-# ---- crash mat ----
-pad, seam = mat("Pad", "#3f7be0", 0.6), mat("Seam", "#dbe8ff", 0.6)
-parts = [box("pad", pad, (x, -0.85, 0.15), (1.34, 1.7, 0.3), round=0.11, steps=4) for x in (-1.36, 0, 1.36)]
-for x in (-1.36, 0, 1.36):
-    parts += [box("band", seam, (x, -1.701, 0.15), (0.9, 0.02, 0.07), round=0.008), box("patch", navy, (x, -0.85, 0.3), (0.7, 0.9, 0.012), round=0.005)]
-parts += [tube("strap", ink, [(x, -1.6, 0.29), (x, -0.1, 0.29)], 0.022) for x in (-0.68, 0.68)]
+# ---- crash mat ---- two thick pads side by side, the top at 0.3
+pad, seam = mat("LeatherMat", "#4a5157"), mat("Seam", "#8b9093", 0.7)
+parts = [box("pad", pad, (x, -1.2, 0.15), (W / 2 - 0.01, 2.4, 0.3), round=0.03, steps=3) for x in (-W / 4, W / 4)]
+parts += [box("seam", seam, (x, -2.4, 0.15), (W / 2 - 0.08, 0.004, 0.012), round=0) for x in (-W / 4, W / 4)]
 join("Mat", *parts)
 
 # ---- arrow badge ---- arrow points up, so the game only has to turn it
 face = (math.pi / 2, 0, 0)
-disc = cyl("disc", mat("Badge", YELLOW, 0.22), (0, 0, 0), 0.4, 0.12, rot=face, round=0.045, sides=48)
-rim = tube("rim", white, [(0.385 * math.cos(a), -0.055, 0.385 * math.sin(a)) for a in [i * math.tau / 48 for i in range(48)]], 0.035, closed=True)
-shape = [(0, 0.29), (0.27, 0.0), (0.11, 0.0), (0.11, -0.26), (-0.11, -0.26), (-0.11, 0.0), (-0.27, 0.0)]
-arrows = []
-for name, m, grow, d, y in (("edge", white, 1.14, 0.05, -0.04), ("arrow", ink, 1.0, 0.07, -0.06)):
-    o = slab(name, m, [(px * grow, py * grow - (grow - 1) * 0.02) for px, py in shape], d, round=0.02)
-    o.rotation_euler = face
-    o.location = (0, y, 0)
-    arrows.append(bake(o))
-join("Badge", disc, rim, *arrows)
+disc = cyl("disc", mat("Badge", BLUE, 0.5), (0, 0, 0), 0.4, 0.03, rot=face, round=0.008, sides=64)
+arrow = slab("arrow", white, [(0, 0.24), (0.21, 0.03), (0.155, -0.025), (0.038, 0.095), (0.038, -0.23), (-0.038, -0.23), (-0.038, 0.095), (-0.155, -0.025), (-0.21, 0.03)], 0.02, round=0.004)
+arrow.rotation_euler, arrow.location = face, (0, -0.012, 0)
+join("Badge", disc, bake(arrow))
 export()
