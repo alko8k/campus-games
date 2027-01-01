@@ -390,9 +390,9 @@ export async function start() {
       : result ? result.text + (sudden ? '. Two wins each' : chooser === null || isCpu(chooser) ? '' : `. ${names[chooser]} picks next`)
       : rival ? (rival.host ? 'Pick a game. It starts when you are both ready.' : `${rival.name} picks the game. It starts when you are both ready.`)
       : finding ? 'The match starts as soon as someone else looks for this game too. Keep this page open.'
-      : mode === 'friend' ? 'Send your friend this link. They open it on their own laptop.'
+      : mode === 'friend' ? 'Send this link. They open it on their own laptop.'
       : split ? line || ABOUT[party.format]
-      : slots[0] ? 'Choose a game and who to play.' : 'Scan with your phone. It becomes your hand.';
+      : slots[0] ? 'Choose a game and who to play.' : '';
     $('invite').hidden = mode !== 'friend' || !!rival || !code;
     $('invite').value = `${location.origin}${location.pathname}#VS-${code}`;
     $('start').disabled = !!dialing && !finding || ready && !!rival || split && !paused && !champion && missing > 0;

@@ -77,10 +77,10 @@ real detail (bevels, seams, stripes, trims), solid colours and no textures. Keep
   left, side 1 on the right, each half as wide as it is tall minus a ninth (8:9). Set `object.userData.only = 0` or `1` to show something in that player's view only.
 - `toStage([x, y, z], cam)`: where a 3D point lands on the flat 1600 x 900 stage, plus pixels per metre there. Call it after `render`.
 
-**Flat layer.** `draw(x, now, view)` moves the models, calls `render`, then draws on `x`: `scoreboard` (y 34 to 118) and `text` from
-`draw.js`. `split(x, view, paint, table.views)` calls `paint` for each view, and draws the divider if there are two. Keep this layer light. Do not draw scenery, people or objects on it.
+**Flat layer.** `draw(x, now, view)` moves the models, calls `render`, then draws on `x`: `scoreboard` (y 20 to 80) and, from
+`draw.js` too, `label` for words on a see-through white plate, `meter` for thin bars, `plate` and `text`. Words over the 3D view always sit on a plate, at size 26 or more. `split(x, view, paint, table.views)` calls `paint` for each view, and draws the divider if there are two. Keep this layer light. Do not draw scenery, people or objects on it.
 
-Side 0 is always yellow and on the left, side 1 coral and on the right (`COLORS`). Games are first person: you see your own arm and what it holds, and your rival across from you or beside you.
+Side 0 is always blue and on the left, side 1 vermilion and on the right (`COLORS`). Games are first person: you see your own arm and what it holds, and your rival across from you or beside you.
 Every live phone movement should visibly move something, because that is the whole point. Keep the rival, the thing to hit and your own hand all easy to see, with sky and
 mountains above. Add life: anticipation, follow-through, squash, faces that react, small camera pushes on big moments.
 

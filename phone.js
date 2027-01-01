@@ -3,7 +3,7 @@ import { swipe, sensitivity } from './play/inputs.js';
 import { closet } from './play/wardrobe.js';
 
 const $ = id => document.getElementById(id);
-const COLORS = ['#ffc53d', '#ff6f59'];
+const COLORS = ['#1F5FE0', '#D9411E'];
 
 export function start(code) {
   const hand = makeHand();
