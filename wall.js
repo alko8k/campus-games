@@ -7,66 +7,83 @@ export const HOW = 'Flick or swipe the way the arrow points, fast, or slip. A sh
 
 const NAME = { up: 'Up', left: 'Left', right: 'Right', down: 'Dip' };
 const TURN = { up: 0, right: 1, down: 2, left: 3 };
-// Metres. A step is RISE of height; BIG is the climber's size; FLOOR is the top of the crash mat.
-const RISE = 0.36, BIG = 1.25, FLOOR = 0.3, HEIGHT = 12, REACHING = 0.32;
-// The two walls stand side by side and each climbs near the shared edge, so the rival shows at the edge of view.
-const TOWER = 2.05, LINE = 0.75, BACK = 1.35, EYE = 1.75;
-const HANDS = 1.55 * BIG; // hand holds, above the feet
+// Metres. A step is RISE of height; FLOOR is the top of the crash mat. AWAY is how far a climber's feet hang from the wall.
+const RISE = 0.36, FLOOR = 0.3, HEIGHT = 12, REACHING = 0.32, AWAY = 0.46;
+// The two climb near the shared edge, and the eyes sit a little behind the head, so the rival shows at the edge of view.
+const TOWER = 2.06, LINE = 0.6, BACK = 0.55, EYE = 1.55, ARMS = 1.3;
+const HANDS = 1.4; // hand holds, above the feet
+const ROUTE = ['#2b57bd', '#c9482c'], SPARE = ['#e9eae8', '#5b636b', '#a9aeb0']; // the climber's own holds, and the rest
 
 const clamp = v => Math.min(1, Math.max(0, v));
 const smooth = v => v * v * (3 - 2 * v);
 const pop = v => 1 + 2.7 * (v - 1) ** 3 + 1.7 * (v - 1) ** 2; // overshoots, then settles
 // Hands and feet alternate: side h (0 left, 1 right) holds the highest level of its own parity.
 const level = (step, h) => ((step - h) % 2 === 0 ? step : step - 1);
+// How far out from the climber's line the holds of a level are. No two are quite alike.
+const handOut = i => 0.25 + ((i + 8) * 37 % 7 - 3) * 0.018, footOut = i => 0.15 + ((i + 8) * 23 % 5 - 2) * 0.02;
 
 export function create(table) {
   const { isCpu, nameOf, say, hands, views } = table, g = newRace((table.random() * 2 ** 32) | 0);
   const shown = [0, 0], cpuAt = [null, null], reach = [{ at: -9 }, { at: -9 }], slipped = [false, false];
-  const limbs = [0, 1].map(() => [{ hand: -1, foot: 0 }, { hand: 0, foot: 0 }]); // eased levels
+  const limbs = [0, 1].map(() => [{ hand: -1, foot: 0, x: 0.25, fx: 0.12 }, { hand: 0, foot: 0, x: 0.25, fx: 0.12 }]); // eased levels, and how far out
   const badged = [{ step: -1, at: 0 }, { step: -1, at: 0 }];
   let clock = 0, last = null, wonAt = null;
 
-  const scene = newScene({ sun: [3, 8, 9], focus: [0, 2, 0], reach: 9 });
+  const scene = newScene({ sun: [3, 8, 9], focus: [0, 2, 0], reach: 6 });
   bay(scene);
   const sun = scene.children.find(o => o.isDirectionalLight), sunFrom = sun.position.clone().sub(sun.target.position);
   const put = (part, x, y, z) => { const m = model('wall', part); m.position.set(x, y, z); scene.add(m); return m; };
+
+  // Every hold of one kind is drawn in one go.
+  const spots = {}, place = (part, color, x, y, turn = 0, size = 1) => (spots[part] ||= []).push({ color, at: [x, y, 0.001], turn, size });
+  function hang() {
+    const at = new THREE.Object3D(), tint = new THREE.Color();
+    for (const [part, list] of Object.entries(spots)) model('wall', part).traverse(o => {
+      if (!o.isMesh) return;
+      const all = new THREE.InstancedMesh(o.geometry, o.material, list.length);
+      all.castShadow = all.receiveShadow = true;
+      list.forEach((h, i) => {
+        at.position.set(...h.at); at.rotation.z = h.turn; at.scale.setScalar(h.size); at.updateMatrix();
+        all.setMatrixAt(i, at.matrix);
+        if (o.material.name !== 'Bolt') all.setColorAt(i, tint.set(h.color));
+      });
+      scene.add(all);
+    });
+  }
 
   const towers = [0, 1].map(s => {
     const wx = s ? TOWER : -TOWER, cx = s ? LINE : -LINE, dir = s ? -1 : 1;
     for (let y = 0; y < HEIGHT; y += 3) put('Wall', wx, y, 0);
     put('Top', wx, HEIGHT, 0);
     put('Mat', wx, 0, 0);
-    // The holds the climber uses, then a scatter of others out to the sides.
+    // The holds the climber uses, in their colour, then plain ones out to the sides.
     for (let i = -1; i <= TOP; i++) {
-      const side = Math.abs(i % 2) ? 1 : -1, kind = n => `Hold${'ABCD'[(n + 4) % 4]}`;
-      if (FLOOR + HANDS + i * RISE < HEIGHT - 0.2) put(kind(i), cx + side * 0.42 * BIG, FLOOR + HANDS + i * RISE - 0.05, 0).rotation.z = side * 0.3;
-      if (i > 0) put(kind(i + 2), cx + side * 0.17 * BIG, FLOOR + i * RISE - 0.09, 0).scale.setScalar(0.85);
+      const side = Math.abs(i % 2) ? 1 : -1, y = FLOOR + HANDS + i * RISE;
+      if (y < HEIGHT - 0.1) place(`Hold${'ABCD'[(i * 3 + 4) % 4]}`, ROUTE[s], cx + side * handOut(i), y, ((i + 8) * 29 % 5 - 2) * 0.05);
+      if (i > 0) place('HoldFoot', ROUTE[s], cx - side * footOut(i), FLOOR + i * RISE - 0.09);
     }
-    for (let i = 0; i < 46; i++) {
-      const h = put(`Hold${'ABCD'[(i * 3 + s) % 4]}`, cx - dir * (1.02 + ((i * 37) % 11) * 0.065 + (i % 2) * 0.5), 0.55 + i * 0.245, 0);
-      h.rotation.z = i * 2.4;
-      h.scale.setScalar(0.8 + ((i * 7) % 5) * 0.09);
-    }
+    for (let i = 0; i < 40; i++) place(`Hold${['A', 'B', 'C', 'D', 'Foot'][(i * 3 + s) % 5]}`, SPARE[(i * 7 + s) % 3], cx - dir * (0.95 + (i * 37 % 11) * 0.2), 0.7 + i * 0.28, i * 2.4, 0.9 + (i * 7 % 5) * 0.08);
 
     const p = person(s);
-    p.root.scale.setScalar(BIG);
     scene.add(p.root);
-    const flag = paint(model('wall', 'Flag'), 'Flag', COLORS[s]), prize = paint(put('Flag', cx - dir * 1.45, HEIGHT, -0.5), 'Flag', COLORS[s]);
-    flag.visible = false;
-    flag.scale.setScalar(0.55); // the hand is already scaled up
-    p.right.add(flag);
+    const flag = paint(model('wall', 'Flag'), 'Flag', COLORS[s]), prize = paint(put('Flag', cx - dir * 1.2, HEIGHT, -0.4), 'Flag', COLORS[s]);
     // Their own view: a camera with the badge for the next move held in front of it, and two arms, the left one a mirror image.
     let own = null, badge, disc;
     if (views.includes(s)) {
-      own = [eyes(s, p, views.length > 1 ? 78 : 70), eyes(s, p)];
-      own[1].root.scale.x = -1;
-      for (const e of own) { e.hand.scale.setScalar(1.35); scene.add(e.root); }
+      own = [eyes(s, p, 78), eyes(s)];
+      for (const e of own) scene.add(e.root);
       own[0].flag = flag.clone();
-      own[0].hand.add(own[0].flag);
       badge = paint(model('wall', 'Badge'), 'Badge', COLORS[s]);
       badge.userData.only = s;
-      badge.position.z = -0.7;
-      badge.traverse(o => { o.castShadow = o.receiveShadow = false; if (o.isMesh && o.material.name === 'Badge') disc = o.material; });
+      badge.position.set(0, 0.05, -0.7);
+      badge.traverse(o => { // drawn last and over everything, or an arm could cover it
+        if (!o.isMesh) return;
+        const back = o.material.name === 'Badge';
+        o.castShadow = o.receiveShadow = false;
+        o.renderOrder = back ? 2 : 3;
+        o.material = Object.assign(o.material.clone(), { depthTest: false });
+        if (back) disc = o.material;
+      });
       own[0].cam.add(badge);
     }
     const rock = model('bay', 'Rock');
@@ -74,6 +91,7 @@ export function create(table) {
     scene.add(rock);
     return { p, rock, flag, prize, badge, disc, own, cx, dir };
   });
+  hang();
 
   const pause = () => Math.min(1.4, (0.65 + Math.random() * 0.5) / (table.difficulty ?? 1)); // between the computer's moves
   const cue = s => {
@@ -123,8 +141,8 @@ export function create(table) {
   // A loose rock above the climber shakes, then drops towards their eyes, and past them if they have moved on.
   function drop(s, now) {
     const { rock, cx, dir } = towers[s], me = g.p[s], t = 1 - (me.rockAt - now) / FALL, fall = Math.max(0, t - 0.5) / 0.5;
-    rock.scale.setScalar(t > 0 && t < 1 && g.winner === null ? 0.4 : 0);
-    rock.position.set(cx - dir * (0.32 - 0.1 * fall) + (fall ? 0 : Math.sin(now * 60) * 0.02), FLOOR + Math.max(0, me.rockStep - 1) * RISE + EYE + 0.7 - 0.85 * fall * fall, 0.25 + fall * 1.1);
+    rock.scale.setScalar(t > 0 && t < 1 && g.winner === null ? 0.25 : 0);
+    rock.position.set(cx - dir * (0.32 - 0.1 * fall) + (fall ? 0 : Math.sin(now * 60) * 0.02), FLOOR + Math.max(0, me.rockStep - 1) * RISE + EYE + 0.7 - 0.85 * fall * fall, 0.2 + fall * 0.85);
     rock.rotation.set(fall * 3, fall * 2, 0);
   }
 
@@ -134,86 +152,84 @@ export function create(table) {
     const won = g.winner === s, slip = now < me.until;
     const party = won ? now - wonAt : 0;
     const up = won && me.step === TOP ? smooth(clamp((party - 0.15) / 0.6)) : 0; // the last heave onto the platform
-    const turn = won ? smooth(clamp((party - (up ? 0.7 : 0.15)) / 0.5)) : 0;
+    const cheer = won ? smooth(clamp((party - (up ? 0.7 : 0.15)) / 0.5)) : 0, turn = me.step === TOP ? cheer : 0; // only the top is flat enough to turn round on
 
     shown[s] += (me.step - shown[s]) * k;
     const t = clamp((now - reach[s].at) / REACHING), arc = Math.sin(t * Math.PI), went = reach[s].dir;
-    const drop = slip ? Math.sin(clamp((me.until - now) / 0.6) * Math.PI) * 0.3 : 0;
+    const drop = slip ? Math.sin(clamp((me.until - now) / 0.6) * Math.PI) * 0.16 : 0, loose = Math.min(1, drop * 8);
     const climbY = FLOOR + Math.max(0, shown[s] - 1) * RISE;
-    const base = climbY + (HEIGHT - climbY) * up;
-    const swing = slip ? Math.sin(now * 11) : 0;
-    const sway = !slip && went === 'left' ? -0.2 * arc : !slip && went === 'right' ? 0.2 * arc : 0;
-    const dip = went === 'down' && !slip ? arc * 0.22 : 0;
-    const jump = turn >= 1 && up ? Math.abs(Math.sin(party * 5)) * 0.18 : 0;
+    const base = climbY + (HEIGHT - climbY) * up, hanging = 1 - turn;
+    const [r, u] = hands[s], swing = slip ? Math.sin(now * 8) : 0;
+    const sway = slip ? swing * 0.05 : (went === 'left' ? -0.12 : went === 'right' ? 0.12 : 0) * arc + r * 0.14; // the body leans the way the phone does
+    const dip = slip || up ? 0 : (went === 'down' ? arc * 0.14 : 0) + (0.6 - u) * 0.1;
 
     p.stand(now);
-    p.root.position.set(cx + sway + swing * 0.14, base - drop - dip + jump + Math.sin(up * Math.PI) * 0.4, 0.5 - 0.65 * up);
-    p.root.rotation.set(0, Math.PI * (1 - turn), swing * 0.16);
-    const stretch = slip || won ? 0 : arc * (went === 'down' ? -0.1 : 0.12);
-    p.root.scale.set(BIG * (1 - stretch * 0.6), BIG * (1 + stretch), BIG * (1 - stretch * 0.6));
+    p.root.position.set(cx, base, AWAY - (AWAY + 0.45) * up);
+    p.root.rotation.y = Math.PI * hanging;
+    p.body.position.x += sway * hanging;
+    p.body.position.y -= 0.06 * hanging + drop + dip;
+    p.body.position.z -= loose * 0.1;
+    p.body.rotation.set((0.1 - loose * 0.2) * hanging, 0, -sway * 0.9 * hanging);
 
-    const low = me.step % 2 === 0 ? 1 : 0; // the hand that is free
-    const [r, u] = hands[s];
     [p.left, p.right].forEach((hand, h) => {
       const l = limbs[s][h], sx = h ? -1 : 1; // the model's own x
-      const toHand = level(me.step, h), toFoot = Math.max(0, level(me.step, h));
+      const toHand = level(me.step, h), toFoot = Math.max(0, level(me.step, 1 - h));
+      const lift = Math.min(1, Math.abs(toHand - l.hand) / 2), step = Math.min(1, Math.abs(toFoot - l.foot) / 2); // how far this limb still has to travel
       l.hand += (toHand - l.hand) * k; l.foot += (toFoot - l.foot) * k;
-      const lift = Math.min(1, Math.abs(toHand - l.hand) / 2); // how far this limb still has to travel
-      const y = (FLOOR + HANDS + l.hand * RISE - 0.05 - base + drop) / BIG;
-      if (h === low && !slip) hand.position.set(sx * (0.64 + lift * 0.1) - r * 0.28, 1.14 + (u - 0.6) * 0.5 + lift * 0.3, 0.1);
-      else hand.position.set(sx * (0.52 + lift * 0.15), Math.min(1.75, Math.max(0.9, y)), 0.34 - lift * 0.25);
-      if (slip && h === low) hand.position.set(sx * 0.65, 0.95 + Math.sin(now * 22) * 0.3, 0);
-      hand.scale.setScalar(1.35);
-      if (h === 1 || h === low) point(hand, hands[s]);
+      l.x += (handOut(toHand) - l.x) * k; l.fx += ((toFoot ? footOut(toFoot) : 0.12) - l.fx) * k;
+      // Fingers over the top edge of the hold, palm just below it. Past the last hold, the edge of the top does.
+      hand.position.set(sx * l.x, Math.min(FLOOR + HANDS + l.hand * RISE, HEIGHT) - 0.035 - base, AWAY - 0.1 - Math.sin(lift * Math.PI) * 0.14);
+      point(hand, [sx * 0.8, 0, -0.6]); // thumbs in, palms to the wall
 
-      const foot = h ? p.footR : p.footL, fy = (FLOOR + l.foot * RISE - base) / BIG;
-      foot.position.x = sx * 0.17;
-      foot.position.y += Math.min(0.34, Math.max(0, fy)) + lift * 0.1;
-      foot.position.z += 0.12 - lift * 0.15;
-      if (slip) { foot.position.y = 0.45 + Math.sin(now * 20 + h * 3) * 0.14; foot.position.z = -0.05; foot.rotation.x = Math.sin(now * 20 + h * 3) * 0.8; }
-      if (won) { // stand up, then wave
-        hand.position.lerp(spot.set(sx * 0.46, h ? 1.2 : 1.35 + Math.sin(party * 9 + h) * 0.12, 0.22), turn);
-        if (up) foot.position.lerp(spot.set(sx * 0.11, 0.42, 0), up);
-      }
+      const foot = h ? p.footR : p.footL;
+      foot.position.set(sx * l.fx, FLOOR + l.foot * RISE + 0.035 + Math.max(0, 1 - l.foot) * 0.045 - base, AWAY - 0.25 - Math.sin(step * Math.PI) * 0.1);
+      foot.rotation.y = sx * 0.35;
+      if (loose) { foot.position.lerp(spot.set(sx * 0.13, 0.04 + Math.sin(now * 13 + h * 2.5) * 0.07, 0.02 + Math.sin(now * 11 + h * 3) * 0.1), loose); foot.rotation.x = loose * 0.5; }
+      if (!won) return;
+      if (up) { foot.position.lerp(spot.set(sx * 0.11, 0.08, 0), up); foot.rotation.y *= 1 - up; }
+      // The flag hand goes up in triumph. The other one keeps its hold, or waves from the top.
+      if (h) { hand.position.lerp(spot.set(-0.34, up ? 1.5 : 1.62, up ? 0.3 : 0.12), cheer); if (cheer > 0.3) point(hand, [Math.sin(party * 5) * 0.25, 1, 0.1]); }
+      else if (up) { hand.position.lerp(spot.set(0.42, 1.55 + Math.sin(party * 7) * 0.05, 0.2), cheer); point(hand, [0.8 * hanging, turn, -0.6 * hanging]); }
     });
-    p.head.rotation.x = won ? 0 : went === 'down' && !slip ? arc * 0.3 : -0.22; // looking up the wall
-    p.head.rotation.y = slip ? 2.4 * smooth(clamp((now - reach[s].at) / 0.2)) : won ? p.head.rotation.y : -r * 0.2;
+    p.head.rotation.x = (slip ? 0.15 : went === 'down' ? arc * 0.3 - 0.3 : -0.3) * hanging; // looking up the wall
+    if (!turn) p.head.rotation.y = slip ? 0.5 * swing : -r * 0.4;
     p.face(slip ? 'ouch' : 'smile');
 
-    flag.visible = won && turn > 0.5;
+    if (cheer > 0.3 && !flag.parent) { p.right.add(flag); own?.[0].hand.add(own[0].flag); }
     prize.visible = !won;
-    if (won) p.right.rotation.set(0, 0, Math.sin(party * 7) * 0.45);
 
     if (!own) return base;
     if (badged[s].step !== me.step) Object.assign(badged[s], { step: me.step, at: now });
     const size = g.winner !== null || me.step >= TOP ? 0 : (0.7 + 0.3 * pop(clamp((now - badged[s].at) / 0.35))) * (1 + Math.sin(now * 8) * 0.04);
     badge.rotation.z = -TURN[arrow(g, me.step)] * Math.PI / 2;
     badge.scale.setScalar(size * 0.32);
-    disc.color.set(slip ? '#8d9bac' : COLORS[s]);
+    disc.color.set(slip ? '#8b9093' : COLORS[s]);
 
-    look(s, turn, base - drop * 0.6 - dip * 0.6 + jump, slip ? Math.sin(now * 40) * 0.04 : sway * -0.4, won && turn > 0.5);
+    look(s, turn, base - drop - dip * 0.6, sway * 0.5 * hanging);
     return base;
   }
 
   // Their eyes follow just behind their head, turning round with them at the top, and their arms copy the climber's hands.
-  function look(s, turn, y, shift, flying) {
-    const { p, own } = towers[s], [main, mirror] = own, { position, rotation } = p.root;
-    const ahead = Math.sin(rotation.y), deep = Math.cos(rotation.y);
-    main.root.position.set(position.x + shift - ahead * BACK, y + EYE - 1.5, position.z - deep * BACK);
-    main.root.rotation.y = mirror.root.rotation.y = rotation.y;
-    mirror.root.position.copy(main.root.position);
-    main.cam.rotation.x = 0.12 - 0.3 * turn;
-    main.cam.rotation.y = Math.PI + (s ? 0.22 : -0.22) * (1 - turn); // a glance towards the rival
-    p.root.updateWorldMatrix(true, false);
-    for (const [e, hand] of [[main, p.right], [mirror, p.left]]) {
-      e.root.updateWorldMatrix(true, false);
-      e.root.worldToLocal(p.root.localToWorld(e.hand.position.copy(hand.position)));
-      e.hand.position.x *= 0.8; // in from the shoulders, so both stay in view
-    }
-    const q = p.left.quaternion;
-    main.hand.quaternion.copy(p.right.quaternion);
-    mirror.hand.quaternion.set(q.x, -q.y, -q.z, q.w);
-    main.flag.visible = flying;
+  // The arms are a little larger than life, to reach the wall from back there.
+  function look(s, turn, y, shift) {
+    const { p, own } = towers[s], { position, rotation } = p.root, back = BACK * (1 - turn) - 0.1 * turn, size = ARMS + (1 - ARMS) * turn;
+    own.forEach((e, i) => {
+      const arms = e.hand.parent, hand = i ? p.left : p.right, q = hand.quaternion;
+      e.root.position.set(position.x + shift - Math.sin(rotation.y) * back, y, position.z - Math.cos(rotation.y) * back);
+      e.root.rotation.y = rotation.y;
+      arms.scale.set(i ? -size : size, size, size);
+      arms.position.set(0, (EYE - 0.32 - 1.43 * size) * (1 - turn), 0.2 * (1 - turn) - 0.1 * turn);
+      p.root.updateWorldMatrix(true, false);
+      arms.updateWorldMatrix(true, false);
+      arms.worldToLocal(p.root.localToWorld(e.hand.position.copy(hand.position)));
+      e.hand.quaternion.set(q.x, i ? -q.y : q.y, i ? -q.z : q.z, q.w);
+      if (turn) { e.hand.position.lerp(spot.set(-0.3, i ? 1.42 : 1.16, i ? 0.46 : 0.5), turn); e.hand.rotateX(i ? 0 : 0.35 * turn); } // held out where they can be seen
+    });
+    const { cam } = own[0];
+    cam.position.set(0, EYE, 0);
+    cam.rotation.x = 0.1 - 0.2 * turn;
+    cam.rotation.y = Math.PI + (s ? 1 : -1) * (views.length > 1 ? 0.28 : 0.46) * (1 - turn); // a glance towards the rival
+    cam.rotation.z = -shift * 0.4;
   }
 
   const spot = new THREE.Vector3();
