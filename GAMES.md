@@ -57,22 +57,27 @@ for scores, labels and timing rings only. Look at `pong.js`, `models/pong.py` an
 **Models.** Write `models/<id>.py` using the helpers in `models/kit.py` (`ball`, `box`, `cyl`, `lathe`, `tube`, `slab`, `cut`,
 `join`, `group`, `mat`), and run it with Blender's Python to make `models/<id>.glb`. Real metres, Z up, facing -Y. In the game
 that is Y up, facing +Z, so Blender (x, y, z) becomes (x, z, -y). Give each thing the game uses its own top-level name, with
-its origin where it should turn or sit: held items start at the hand and go straight up. Build chunky, rounded toy shapes with
-real detail (bevels, seams, stripes, trims), solid colours and no textures. Keep a file under about 500 KB and 25,000 triangles.
+its origin where it should turn or sit: held items start at the hand and go straight up. Build realistic things at their
+real size with fine bevels, in the quiet colours at the top of `models/kit.py`. A material's name picks its texture: the list is there too. Keep a file under about 500 KB and 25,000 triangles.
 
 **World.** In `create`, build one scene and reuse it. Never create geometry, materials or objects in `draw`.
 
-- `newScene({ top, low, sun, focus, reach })`: sky, sunlight and shadows. `reach` is the metres around `focus` that get shadows.
-- `bay(scene, { deck, sea, turn, around, firs })`: sea, mountains (towards -Z), clouds, firs on islands, and a 12 x 9 m deck at height 0. `around` adds the view behind too.
-- `person(side)`: the player, 1.7 m tall, facing +Z. `stand(now)` resets the pose, so call it first each frame, then move or turn
-  `head`, `body`, `left`, `right` (the main hand), `footL` and `footR`. Arms follow the hands by themselves. `face('smile' or 'ouch')`.
-  Add held items to `right`.
+- `newScene({ top, low, sun, focus, reach })`: sky, soft daylight and shadows. `reach` is the metres around `focus` that get shadows.
+- `bay(scene, { deck, sea, turn, around, firs })`: a calm sea, hazy ridges (towards -Z) and a 12 x 9 m concrete terrace at height 0. `firs` does nothing now. `around` adds the view behind too.
+- `person(side)`: the player (`people.js`), a realistic adult 1.74 m tall, facing +Z. `stand(now)` resets the pose, so call it first each
+  frame, then move the handles and the body follows, with real joints:
+  - `right` and `left`: where each palm is. Resting at (∓0.27, 0.8, 0.09); chest height is 1.25, the shoulder 1.43, the top of the head 1.74.
+    An arm reaches about 0.6 from its shoulder. Something added to `right` goes straight up out of the fist, and the fingers close round it.
+    An empty hand hangs open. A hand sent out of reach stops where the arm ends, with what it holds.
+  - `body`: the hips, resting at about (0, 0.95, 0). Lower `position.y` to bend the knees or sit. `rotation` leans and turns the chest.
+  - `head`: `rotation` only, from straight ahead. `footL` and `footR`: the ankles, resting at (±0.1, 0.08).
+  - `face('smile' or 'ouch')`, and `worn(bone)` for something that should stay on them, such as a bib.
 - `point(hand, table.hands[side])`: turns a hand, and what it holds, to match the player's real phone.
 - `model(file, part)`, `paint(object, materialName, color)`.
 - `eyes(side, person, fov)`: a player's own view: `{ root, cam, hand, hold }`. Make one for each side in `table.views` and pass
   that side's `person`, which hides them from themselves. Put `root` where the person's root is. Add held items to `hand`, and call
   `hold([x, y, z], table.hands[side])` each frame to place their real arm in view (x is their left, so their right hand is negative).
-  Move `cam.position` (about [0, 1.5, 0]) and `cam.rotation.x` (up is positive) for looks, lunges and hits.
+  Move `cam.position` (about [0, 1.62, 0.1]) and `cam.rotation.x` (up is positive) for looks, lunges and hits.
 - `camera(fov, from, to)`, then `render(scene, [cam], now)`, or `render(scene, [cam0, cam1], now)` for split screen: side 0 on the
   left, side 1 on the right, each half as wide as it is tall minus a ninth (8:9). Set `object.userData.only = 0` or `1` to show something in that player's view only.
 - `toStage([x, y, z], cam)`: where a 3D point lands on the flat 1600 x 900 stage, plus pixels per metre there. Call it after `render`.
@@ -80,7 +85,7 @@ real detail (bevels, seams, stripes, trims), solid colours and no textures. Keep
 **Flat layer.** `draw(x, now, view)` moves the models, calls `render`, then draws on `x`: `scoreboard` (y 34 to 118) and `text` from
 `draw.js`. `split(x, view, paint, table.views)` calls `paint` for each view, and draws the divider if there are two. Keep this layer light. Do not draw scenery, people or objects on it.
 
-Side 0 is always yellow and on the left, side 1 coral and on the right (`COLORS`). Games are first person: you see your own arm and what it holds, and your rival across from you or beside you.
+Side 0 is always blue and on the left, side 1 red-orange and on the right (`COLORS`). Games are first person: you see your own arm and what it holds, and your rival across from you or beside you.
 Every live phone movement should visibly move something, because that is the whole point. Keep the rival, the thing to hit and your own hand all easy to see, with sky and
 mountains above. Add life: anticipation, follow-through, squash, faces that react, small camera pushes on big moments.
 

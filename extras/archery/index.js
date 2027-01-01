@@ -1,35 +1,43 @@
-import { stage, group, prop } from '../stage.js';
+import { THREE } from '../../world.js';
+import { stage, part, mix } from '../stage.js';
 import { rules, target, wind, flight } from './rules.js';
 export const TITLE = 'Archery';
 export const HOW = 'Lead the target, aim against the wind and flick to loose an arrow.';
-export const create = table => stage(table,rules,build,{from:[0,1.65,5.9],to:[0,1.65,0]});
-function build(root,color) {
-  const board=group(root);
-  ['#f5eee1','#2279ab','#d52e3b','#ffd04c'].forEach((c,i)=>{
-    const r=[0.63,0.59,0.38,0.18][i];
-    prop(board,'disc',c,[0,0,0.05*i],[r,0.075,r]).rotation.x=Math.PI/2;
-  });
-  const reticle=prop(root,'ring','#122438',[0,0,0.3],[0.15,0.15,0.15]);
-  const bow=group(root,0,0.68,1.85);
-  for(const s of [-1,1]) {
-    prop(bow,'box','#804223',[s*0.34,0,0.1],[0.7,0.055,0.06]).rotation.y=-0.29*s;
-    prop(bow,'box',color,[s*0.73,0,0.32],[0.39,0.061,0.061]).rotation.y=-0.76*s;
+export const create = table => stage(table, rules, build, { focus: [0, 1, 0], reach: 4 });
+
+const WIDE = 1.32, EYE = [0, 1.62, 3.6], FAR = -2.3, AHEAD = new THREE.Vector3(0, 0, -1);
+function build(root, color, me) {
+  const board = part(root, 'Target', color), sight = part(root, 'Sight'), arrow = part(root, 'Arrow', color), way = new THREE.Vector3();
+  part(me.hand, 'Bow', color);
+  me.look(...EYE);
+  let last = null, from;
+  const point = (x, y) => [x * WIDE, EYE[1] + y * WIDE, FAR];
+  function fly(at, to) {
+    arrow.position.set(...at);
+    arrow.quaternion.setFromUnitVectors(AHEAD, way.set(...to).sub(arrow.position).normalize());
   }
-  prop(bow,'box','#f9edda',[0,0,0.46],[1.74,0.012,0.012]);
-  const arrow=group(root);
-  prop(arrow,'disc','#844021',[0,0,0.36],[0.024,0.72,0.024]).rotation.x=Math.PI/2;
-  prop(arrow,'cone','#27304b',[0,0,0],[0.077,0.22,0.077]).rotation.x=-Math.PI/2;
-  prop(arrow,'box',color,[0,0,0.64],[0.15,0.045,0.19]);
-  return (p,t,[x,y])=>{
-    const [a,b]=target(t);
-    board.position.set(a*1.32,1.65+b*1.32,0);
-    reticle.position.set(x*1.25,1.65+y*1.25,0.3);
-    bow.position.x=x*0.65;
-    const q=p.shot,u=q?(t-q.at)/flight:0;
-    arrow.position.set(q?(1-u)*q.x*0.65+u*1.32*(q.x+u*q.drift):x*0.65,
-      0.68+u*(0.97+1.32*(q?.y??0))+1.6*u*(1-u),1.72-1.53*u);
-    arrow.rotation.x=0.48*(1-2*u);
-    const w=wind(t);
-    return 'Wind '+(w<0?'← ':'→ ')+Math.round(Math.abs(w)*100)+' • '+(t<p.next?'Reloading':'Flick to fire');
+  return (p, t, [x, y]) => {
+    const [a, b] = target(t), q = p.shot, kick = Math.max(0, 1 - (t - (last?.at ?? -9)) / 0.3);
+    board.position.set(...point(a, b));
+    sight.position.set(...mix(EYE, point(x, y), 0.95));
+    const hand = [0.15 + x * 0.05, 1.43 + y * 0.05, EYE[2] - 0.55];
+    me.hold(hand, [0.3 + kick * 0.1, 1, kick * 0.25], [0.36, 1.2, EYE[2] - 0.1]);
+    const start = mix([hand[0], hand[1] + 0.07, hand[2]], point(x, y), 0.07);
+    if (q) {
+      if (last !== q) { last = q; from = start; }
+      const at = u => { const [c, d, e] = mix(from, point(q.x + q.drift * u, q.y), u); return [c, d + 0.5 * u * (1 - u), e]; }, u = (t - q.at) / flight;
+      fly(at(u), at(u + 0.05));
+    } else if (last && t < p.next) { // it stays in the straw until the next one is ready
+      const [c, d] = target(last.at + flight), off = [last.x + last.drift - c, last.y - d];
+      arrow.visible = Math.hypot(...off) < 0.45;
+      const stuck = point(a + off[0], b + off[1]);
+      return fly([stuck[0], stuck[1], FAR - 0.06], [stuck[0], stuck[1] - 0.1, FAR - 1]), caption(p, t);
+    } else fly(start, point(x, y));
+    arrow.visible = true;
+    return caption(p, t);
   };
+}
+function caption(p, t) {
+  const w = wind(t);
+  return 'Wind ' + (w < 0 ? '← ' : '→ ') + Math.round(Math.abs(w) * 100) + ' • ' + (t < p.next ? 'Reloading' : 'Flick to fire');
 }

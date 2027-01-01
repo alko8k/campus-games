@@ -6,7 +6,6 @@ export const TITLE = 'Sword fight';
 export const HOW = 'Flick to cut, hold your sword square across a cut to block. Hits in a row push double.';
 
 const HAND = [0.28, -0.42, 1.05], LEN = 0.95; // only used to aim a cut that has no travel (touch, mouse)
-const BLADE = ['#ffd978', '#ff9c8b'];
 const POSES = [[0, 1, 0.2], [0.9, 0.4, 0.2], [-0.9, 0.4, 0.2], [0.7, 0.7, 0.2], [-0.7, 0.7, 0.2]];
 const APART = 0.95, STEP = 0.5, SEA = -1.2, SPLASH = 0.7; // metres from the middle, metres per hit, water height, seconds until they land
 const unit = v => { const k = Math.hypot(...v) || 1; return v.map(q => q / k); };
@@ -19,14 +18,14 @@ export function create(table) {
 
   const scene = newScene({ sun: [7, 9, 2], focus: [0, 0.8, 0], reach: 4.5 });
   bay(scene, { deck: false, sea: SEA, around: true });
-  const fill = new THREE.DirectionalLight('#fff1d6', 1.1);
+  const fill = new THREE.DirectionalLight('#ffffff', 0.7);
   fill.position.set(-4, 4, -8);
 
   const people = [0, 1].map(person);
   const own = views.map(s => eyes(s, people[s]));
-  const sword = s => paint(paint(model('sword', 'Sword'), 'Blade', BLADE[s]), 'Guard', COLORS[s]);
+  const sword = s => paint(model('sword', 'Sword'), 'FabricTint', COLORS[s]);
   const swords = people.map((p, s) => { const o = sword(s); p.right.add(o); return o; });
-  const ownSwords = own.map((e, i) => { const o = sword(views[i]); o.scale.setScalar(0.75); e.hand.add(o); return o; }); // smaller, to leave the rival in plain sight
+  const ownSwords = own.map((e, i) => { const o = sword(views[i]); e.hand.add(o); return o; });
   for (const o of [...people, ...own]) o.root.rotation.order = 'YXZ'; // so x leans them back, whichever way they face
   const drops = Array.from({ length: 26 }, () => model('sword', 'Drop')), ring = model('sword', 'Ring');
   scene.add(fill, model('sword', 'Pier'), ...people.map(p => p.root), ...own.map(e => e.root), ...drops, ring);
@@ -94,23 +93,41 @@ export function create(table) {
     p.stand(now);
     p.face(hurt < 1.3 || t >= 0 ? 'ouch' : 'smile');
     p.root.position.set(0, 0, shown + dir * APART);
-    p.root.rotation.set(hurt < 1 ? -Math.sin(hurt * Math.PI) * 0.3 : 0, s ? 0 : Math.PI, 0);
-    p.body.rotation.y = p.head.rotation.y = -k * 0.4;
-    p.right.position.set(-0.33 - sx * 0.3, 0.94 + sy * 0.25, 0.28 + k * 0.3);
-    p.left.position.set(0.34, 0.84, 0.16 - k * 0.1);
+    p.root.rotation.set(hurt < 1 ? -Math.sin(hurt * Math.PI) * 0.1 : 0, s ? 0 : Math.PI, 0);
+    // On guard: side on, knees bent, sword arm and right foot in front. A cut turns into a short lunge.
+    const rock = hurt < 1 ? Math.sin(hurt * Math.PI) : 0, [r, u] = hands[s];
+    p.body.position.y -= 0.1 + k * 0.05;
+    p.body.position.z += 0.02 + k * 0.13 - rock * 0.08;
+    p.body.rotation.set(0.08 + k * 0.12 - rock * 0.3, 0.5 + k * 0.25 - sx * 0.2, 0);
+    p.head.rotation.set(0.04 - rock * 0.3, sx * 0.1, rock * flash?.v?.[0] * 0.25 || 0);
+    p.footR.position.z += 0.26 + k * 0.26;
+    p.footR.position.y += Math.sin(Math.min(1, k * 1.2) * Math.PI) * 0.05;
+    p.footL.position.x += 0.06;
+    p.footL.position.z -= 0.26;
+    p.footL.rotation.y = 0.9;
+    p.right.position.set(-0.2 - sx * 0.3 - r * 0.08, 1.06 + sy * 0.25 + (u - 0.6) * 0.1, 0.5 + k * 0.2);
+    p.left.position.set(0.3, 1.0, -0.22 - k * 0.12);
     point(p.right, swung(s, hands[s], now));
     if (t < 0) return;
     if (t < 1.5) {
-      // Stumble off the end, flat on their back into the water.
-      p.root.position.set(0, Math.max(-3, 1.6 * t - 4 * t * t), shown + dir * (APART + Math.min(t, 0.9)));
-      p.root.rotation.x = -Math.min(1.7, t * 2.4);
-      p.left.position.y += 0.5 * Math.min(1, t * 4);
+      // A step back into nothing, then over backwards into the water.
+      const over = Math.min(1, t * 2.4);
+      p.root.position.set(0, Math.max(-3, 1.1 * t - 4.2 * t * t), shown + dir * (APART + Math.min(t, 0.9)));
+      p.root.rotation.x = -over * 1.5;
+      p.body.rotation.x = 0.3 * over;
+      p.left.position.set(0.55, 1.0 + 0.5 * over, 0.1);
+      p.right.position.set(-0.5, 1.1 + 0.4 * over, 0.25);
+      p.footR.position.set(-0.14, 0.1 + 0.3 * over, 0.3);
+      p.footL.position.set(0.14, 0.1 + 0.15 * over, 0.1);
     } else {
-      // ...and bob back up, soggy.
-      const up = Math.min(1, (t - 1.5) * 3);
-      p.root.position.set(0, SEA - 2.2 + up * 1.15 + Math.sin(now * 4) * 0.05, splashZ(s));
+      // ...and back up to the shoulders, treading water.
+      const up = Math.min(1, (t - 1.5) * 3), tread = Math.sin(now * 4);
+      p.root.position.set(0, SEA - 2.4 + up * 1.1 + tread * 0.03, splashZ(s));
       p.root.rotation.x = 0;
-      p.head.rotation.x = -0.45;
+      p.head.rotation.x = -0.35;
+      p.left.position.set(0.5 + tread * 0.08, 1.28, 0.28);
+      p.footL.position.set(0.12, 0.2 + tread * 0.1, -0.1);
+      p.footR.position.set(-0.12, 0.2 - tread * 0.1, 0);
     }
   }
 
@@ -121,7 +138,8 @@ export function create(table) {
       const a = i * 2.4, out = 0.45 + (i % 5) * 0.22, vy = 2.4 + (i % 7) * 0.45, y = vy * t - 4.9 * t * t;
       d.visible = on && y > -0.05;
       d.position.set(Math.cos(a) * (0.25 + out * t), SEA + y, z + Math.sin(a) * (0.25 + out * t));
-      d.scale.setScalar(1.1 + (i % 3) * 0.5);
+      d.rotation.y = i;
+      d.scale.setScalar(1 + (i % 3) * 0.4);
     });
     ring.visible = on && t < 1.4;
     ring.position.set(0, SEA + 0.03, z);
@@ -134,10 +152,10 @@ export function create(table) {
     const jolt = flash && now - flash.at < 0.3 ? Math.sin((now - flash.at) / 0.3 * Math.PI) : 0, tip = Math.min(1, Math.max(0, t) / 0.8);
     e.root.position.copy(root.position);
     e.root.rotation.copy(root.rotation);
-    e.hold([(views.length > 1 ? -0.24 : -0.32) - sx * 0.4, 1.04 + sy * 0.25, 0.72 + k * 0.15], swung(s, hands[s], now));
-    e.cam.position.set(0, 1.52, 0.02 + k * 0.06 - jolt * 0.05);
+    e.hold([(views.length > 1 ? -0.22 : -0.3) - sx * 0.4, 1.2 + sy * 0.25, 0.6 + k * 0.1], swung(s, hands[s], now));
+    e.cam.position.set(0, 1.53 - k * 0.04, 0.1 + k * 0.12 - jolt * 0.08);
     // A hit already rocks the whole body back, so the eyes make up for most of it.
-    e.cam.rotation.x = -0.1 + (sunk ? tip * 0.55 : root.rotation.x * 0.7 - tip * 0.4) + (flash?.type === 'hit' ? 0 : jolt * 0.05);
+    e.cam.rotation.x = -0.1 + (sunk ? tip * 0.55 : root.rotation.x * 0.5 - tip * 0.4) + (flash?.type === 'hit' ? 0 : jolt * 0.05);
     e.cam.rotation.z = flash?.type === 'hit' && flash.side !== s ? jolt * flash.v[0] * 0.09 : -sx * 0.03;
   }
 
@@ -145,7 +163,7 @@ export function create(table) {
   function trailOf(x, i, s, now) {
     if (trail[i][s].at(-1)?.now === now) return; // paused
     const t = trail[i][s], { cam } = own[i], blade = views[i] === s ? ownSwords[i] : swords[s];
-    const a = toStage(blade.localToWorld(mid.set(0, 0.45, 0)), cam), b = toStage(blade.localToWorld(tip.set(0, 0.97, 0)), cam);
+    const a = toStage(blade.localToWorld(mid.set(0, 0.5, 0)), cam), b = toStage(blade.localToWorld(tip.set(0, 0.95, 0)), cam);
     if (a[2] < 0 || b[2] < 0) return void (t.length = 0); // behind the eyes
     t.push({ a, b, now });
     while (now - t[0].now > 0.12) t.shift();
