@@ -66,7 +66,9 @@ export function create(table) {
     if (eye) {
       eye.root.position.set(LANE[s], 0, FEET);
       eye.root.rotation.y = Math.PI + (s ? TURN : -TURN); // turned a little towards the rival
-      eye.root.add(ownHeld);
+      const yours = group(s);
+      yours.add(ownHeld);
+      eye.root.add(yours);
       scene.add(eye.root);
     }
     // Your own shot leaves from your hand; your rival sees it leave from theirs.

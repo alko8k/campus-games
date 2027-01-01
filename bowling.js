@@ -85,8 +85,9 @@ export function create(table) {
   const ballOf = (s, parent) => { const o = paint(model('bowling', 'Ball'), 'BallColor', BALLS[s]); parent.add(o); return o; };
   const carried = people.map((p, s) => ballOf(s, p.root));
   const own = views.map((s) => {
-    const e = eyes(s, people[s]), inHand = ballOf(s, e.root);
-    inHand.userData.only = s;
+    const e = eyes(s, people[s]), mine = new THREE.Group(), inHand = ballOf(s, mine);
+    mine.userData.only = s;
+    e.root.add(mine);
     e.root.rotation.y = Math.PI;
     scene.add(e.root);
     return { ...e, s, inHand };
@@ -165,7 +166,7 @@ export function create(table) {
       e.cam.position.set(-0.1, 1.6 + up * Math.abs(Math.sin((now - since) * 8)) * 0.06, 0);
       e.cam.lookAt(mix(x * 0.35 - 0.75, 0, k), mix(0.75, 0.3, k), mix(-2.2, -END, k));
       const [r, u] = hands[e.s];
-      e.hold([-0.3 - r * 0.15, 1.14 + u * 0.2 + up * 0.35, 0.52], [0, 1, 0]);
+      e.hold([-0.3 - r * 0.15, 1.2 + u * 0.2 + up * 0.3, 0.58], [0, 1, 0]);
     }
     e.cam.userData.fov = bowling ? 50 : mix(50, 26, k);
   }

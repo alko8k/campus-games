@@ -73,7 +73,12 @@ export function create(table) {
         if (!o.isMesh) return;
         o.castShadow = /^(Head|Tee|Sleeves|Jacket|Pants)$/.test(o.name);
         if (/^(Eyes|Brow|Lash)$/.test(o.name)) o.userData.only = 1 - s; // you sit behind your own crew
-        if (o.material.color.getHexString() === SHIRTS[1 - s].slice(1)) o.material = Object.assign(o.material.clone(), { visible: true, color: new THREE.Color(SHIRTS[s]) });
+        if (o.material.color.getHexString() === SHIRTS[1 - s].slice(1)) {
+          const cloth = o.material, mine = cloth.clone();
+          mine.color.set(SHIRTS[s]);
+          Object.defineProperty(mine, 'visible', { get: () => cloth.visible }); // both wait for the same picture
+          o.material = mine;
+        }
       });
       p.root.position.set(at, 0, 0);
       p.root.rotation.y = Math.PI / 2; // facing the way the boat travels
