@@ -22,7 +22,8 @@ export async function load() {
 // Loads a picture the first time something wears it.
 function picture(name) {
   if (!name) return null;
-  return pictures[name] ||= Object.assign(images.load(`models/skins/${name}.webp`), { flipY: false, anisotropy: 4, colorSpace: name.endsWith('bumps') ? '' : THREE.SRGBColorSpace });
+  const show = t => made.forEach(m => { if (m.map === t) m.visible = true; }); // until then it would be black
+  return pictures[name] ||= Object.assign(images.load(`models/skins/${name}.webp`, show), { flipY: false, anisotropy: 4, colorSpace: name.endsWith('bumps') ? '' : THREE.SRGBColorSpace });
 }
 
 // Where every bone rests, measured from the feet.
@@ -43,10 +44,18 @@ export function dress(side, look) {
 function material(name, settings) {
   const key = name + JSON.stringify(settings);
   if (!made.has(key)) {
-    const { map, bumps, color = '#ffffff', ...rest } = settings, m = new THREE.MeshStandardMaterial({ ...rest, map: picture(map), normalMap: picture(bumps) });
+    const { map, bumps, capped, color = '#ffffff', ...rest } = settings, m = new THREE.MeshStandardMaterial({ ...rest, map: picture(map), normalMap: picture(bumps) });
     if (Array.isArray(color)) m.color.setRGB(...color); else m.color.set(color);
+    m.visible = !m.map || !!m.map.image;
     m.normalScale.setScalar(1.6);
     m.name = name;
+    if (capped) { // hair that would stick through a cap is left out, going by where it rests
+      m.customProgramCacheKey = () => 'capped';
+      m.onBeforeCompile = s => {
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRise;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRise = position.y + 0.1 * (0.046 - position.z);');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRise;').replace('#include <map_fragment>', 'if (vRise > 1.652) discard;\n#include <map_fragment>');
+      };
+    }
     made.set(key, m);
   }
   return made.get(key);
@@ -73,12 +82,12 @@ function figure(side) {
     Eyes: material('Eyes', { map: 'eye', roughness: 0.08 }),
     Brow: material('Brow', { map: 'brow', color: hairs, roughness: 0.9, transparent: true, depthWrite: false }),
     Lash: material('Lash', { map: 'lash', roughness: 0.9, ...cut }),
-    Pants: cloth('pants', '#3a4149', 0.92, 'tee-man-bumps'), Shoes: material('Shoes', { map: 'shoes', color: '#eceeee', roughness: 0.7 }),
-    Tee: outfit === 0 && cloth(`tee-${sex}`, team),
+    Pants: cloth('pants', '#3a4149', 0.92, 'tee-bumps'), Shoes: material('Shoes', { map: 'shoes', color: '#eceeee', roughness: 0.7 }),
+    Tee: outfit === 0 && cloth('tee', team),
     Sleeves: outfit === 1 && cloth('sleeves', team),
     Jacket: outfit === 2 && cloth('jacket', '#23282d', 0.8), Under: outfit === 2 && cloth('jacket', team),
   };
-  for (const [i, h] of HAIRS.entries()) wear[h] = i === pick('hair') && material(h, { map: h.toLowerCase(), color: hairs, roughness: 0.72, ...cut });
+  for (const [i, h] of HAIRS.entries()) wear[h] = i === pick('hair') && material(h, { map: h.toLowerCase(), color: hairs, roughness: 0.72, capped: look.hat === 1 || look.hat === 2, ...cut });
   if (outfit) wear.Arms = null;
   for (const [name, o] of Object.entries(meshes)) {
     if (wear[name]) o.material = wear[name]; else { o.removeFromParent(); delete meshes[name]; }
@@ -93,6 +102,7 @@ const between = (a, b) => q().setFromUnitVectors(a, b);
 const flat = (a, along) => a.clone().addScaledVector(along, -a.dot(along)); // the part of a at right angles to along
 function frame(x, y, z) { return q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); }
 
+const THUMB = [[0.75, 0.25, 0.6], [0.3, -0.05, 0.95], [-0.35, -0.2, 0.9]]; // where its three parts point round a grip: out of the palm, up the grip, ahead
 function puppet({ rig, bones, rest }, handles) {
   const turn = {}, at = {}; // how far each bone has turned from rest, and where it now is, both measured from the feet
   const home = n => rest[n].at, local = q();
@@ -129,14 +139,15 @@ function puppet({ rig, bones, rest }, handles) {
     const ahead = flat(home(`middle_01_${s}`).clone().sub(wrist), across).normalize(), x = across.clone().cross(ahead), palm = x.clone().multiplyScalar(-k);
     const grip = home(`middle_01_${s}`).clone().sub(wrist).multiplyScalar(0.84).addScaledVector(palm, 0.027);
     const curl = q().identity(), bend = (axis, a) => q().setFromAxisAngle(axis, a), axis = ahead.clone().cross(palm);
+    const mix = (a, b, c) => palm.clone().multiplyScalar(a).addScaledVector(across, b).addScaledVector(ahead, c).normalize();
     // Closes the fingers round whatever is held, or leaves them loosely open.
     function fingers(closed) {
       for (const f of ['index', 'middle', 'ring', 'pinky', 'thumb']) {
         let up = q(), before = `hand_${s}`, sum = 0;
-        for (const [i, a] of (closed ? [1.15, 1.5, 0.8] : [0.35, 0.45, 0.25]).entries()) {
+        for (const [i, a] of (closed ? [1.2, 1.3, 0.7] : [0.35, 0.45, 0.25]).entries()) {
           const n = `${f}_0${i + 1}_${s}`;
           sum += a;
-          curl.copy(f === 'thumb' ? bend(ahead, (closed ? [-0.55, -0.6, -0.6] : [-0.2, -0.25, -0.25]).slice(0, i + 1).reduce((x, y) => x + y) * k).premultiply(bend(across, (closed ? 0.35 : 0) * k)) : bend(axis, sum));
+          curl.copy(f !== 'thumb' ? bend(axis, sum) : closed ? between(home(i < 2 ? `thumb_0${i + 2}_${s}` : n).clone().sub(home(i < 2 ? n : `thumb_02_${s}`)).normalize(), mix(...THUMB[i])) : bend(ahead, k * sum * 0.3));
           bones[n].quaternion.copy(up.clone().multiply(rest[before].turn).invert()).multiply(curl).multiply(rest[n].turn);
           up = curl.clone(); before = n;
         }

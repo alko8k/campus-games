@@ -4,11 +4,11 @@ const INK = '#1b1f23', WHITE = '#eceeee', GOLD = '#b8924a';
 const paints = new Map(), shapes = {};
 const shape = (name, make) => (shapes[name] ||= make());
 const turned = points => new T.LatheGeometry(points.map(p => new T.Vector2(...p)), 48);
-const crown = () => turned([[0.106, 0], [0.108, 0.03], [0.1, 0.07], [0.078, 0.1], [0.045, 0.118], [0.012, 0.124], [0.012, 0.128], [0, 0.13]]);
+const crown = () => turned([[0.1, 0], [0.102, 0.03], [0.096, 0.064], [0.078, 0.094], [0.048, 0.112], [0.012, 0.12], [0.012, 0.124], [0, 0.126]]);
 // The peak of a cap: a bent half disc.
 function peak() {
-  const g = new T.CircleGeometry(1, 32, 0, Math.PI).rotateX(Math.PI / 2).scale(0.088, 1, 0.085), at = g.attributes.position;
-  for (let i = 0; i < at.count; i++) at.setY(i, -3.2 * at.getX(i) ** 2 - 0.15 * at.getZ(i));
+  const g = new T.CircleGeometry(1, 32, 0, Math.PI).rotateX(Math.PI / 2).scale(0.09, 1, 0.08), at = g.attributes.position;
+  for (let i = 0; i < at.count; i++) at.setY(i, -4 * at.getX(i) ** 2 - 0.28 * at.getZ(i));
   g.computeVertexNormals();
   return g;
 }
@@ -27,10 +27,10 @@ export function clothes(p, look, team) {
   }
   if (look.hat) {
     const head = new T.Group();
-    head.position.set(0, 1.657, 0.044);
+    head.position.set(0, 1.645, 0.046);
     head.rotation.x = -0.1;
     p.worn('head').add(head);
-    if (look.hat === 3) piece(head, GOLD, shape('band', () => turned([[0.103, 0], [0.106, 0], [0.107, 0.022], [0.104, 0.022], [0.103, 0]])), [0, 0.005, 0], [0, 0, 0], 1).scale.z = 1.16;
+    if (look.hat === 3) piece(head, GOLD, shape('band', () => turned([[0.097, 0], [0.1, 0], [0.101, 0.02], [0.098, 0.02], [0.097, 0]])), [0, 0.005, 0], [0, 0, 0], 1).scale.z = 1.16;
     else {
       const goose = look.hat === 2;
       piece(head, goose ? WHITE : team, shape('crown', crown)).scale.z = 1.16;
@@ -55,5 +55,5 @@ export function clothes(p, look, team) {
   if (look.pin) piece(p.worn('spine_03'), GOLD, shape('star', () => {
     const star = new T.Shape(Array.from({ length: 10 }, (_, i) => new T.Vector2(Math.sin(i * Math.PI / 5), Math.cos(i * Math.PI / 5)).multiplyScalar(i % 2 ? 0.006 : 0.014)));
     return new T.ExtrudeGeometry(star, { depth: 0.003, bevelEnabled: false });
-  }), [0.075, 1.34, 0.135], [-0.15, 0.25, 0], 1);
+  }), [0.075, 1.34, 0.15], [-0.15, 0.25, 0], 1);
 }
