@@ -1,5 +1,5 @@
 import { newGame, step, flick, total, distance, ROUND, RECHARGE, REACH } from './geese-rules.js';
-import { split, scoreboard, text, INK, COLORS } from './draw.js';
+import { split, scoreboard, label, plate, meter, COLORS } from './draw.js';
 import { THREE, newScene, bay, person, eyes, model, point, render, toStage } from './world.js';
 
 export const TITLE = 'Goose chase';
@@ -183,47 +183,36 @@ export function create(table) {
     for (const type in pool) for (let k = used[type]; k < POOL[type]; k++) pool[type][k].visible = false;
   }
 
-  function heart(x, cx, cy, full) {
-    x.fillStyle = full ? '#e8394f' : 'rgb(16 36 62 / .35)';
+  function heart(x, cx, cy, color) {
+    x.fillStyle = color;
     x.beginPath(); x.moveTo(cx, cy + 20);
     x.bezierCurveTo(cx - 40, cy - 6, cx - 20, cy - 34, cx, cy - 12);
     x.bezierCurveTo(cx + 20, cy - 34, cx + 40, cy - 6, cx, cy + 20);
-    x.fill(); x.strokeStyle = '#fff'; x.lineWidth = 4; x.stroke();
+    x.fill();
   }
 
   // The flat layer of one view: labels pinned to the 3D world, hearts and the recharge bar.
   function labels(x, side, now) {
     const p = g.players[side], t = g.t, run = distance(t), i = views.indexOf(side), alone = views.length === 1;
     const pin = (words, at, size) => {
-      const [px, high] = toStage(at, own[i].e.cam), py = Math.max(250, high), cx = px - (alone ? 800 : 400 + i * 800);
-      x.strokeStyle = INK; x.lineWidth = 10; x.lineJoin = 'round';
-      text(x, '', 0, 0, size); // sets the font for the outline
-      x.strokeText(words, cx, py);
-      text(x, words, cx, py, size);
+      const [px, high] = toStage(at, own[i].e.cam), py = Math.max(210, high);
+      label(x, words, px - (alone ? 800 : 400 + i * 800), py, size);
     };
     g.items.forEach((o, i) => {
       const soon = o.at - t, ahead = distance(o.at) - run;
       if (p.gone.has(i) || soon <= 0) return;
-      if (o.type === 'goose' && soon < 1.4 && ahead > 1.5 && (now * 2 + i) % 2 < 1.2) pin(o.giant ? 'Giant! +4' : 'Honk!', [o.x * X, o.giant ? 2.9 : 1.75, -ahead], 46);
-      if (o.type === 'coffee' && soon < 2 && ahead > 2) pin(o.boost === 'shield' ? 'Shield +1' : o.boost ? 'Refill +1' : '+1', [o.x * X, 1.15, -ahead], 40);
+      if (o.type === 'goose' && soon < 1.4 && ahead > 1.5 && (now * 2 + i) % 2 < 1.2) pin(o.giant ? 'Giant! +4' : 'Honk!', [o.x * X, o.giant ? 2.9 : 1.75, -ahead], 34);
+      if (o.type === 'coffee' && soon < 2 && ahead > 2) pin(o.boost === 'shield' ? 'Shield +1' : o.boost ? 'Refill +1' : '+1', [o.x * X, 1.15, -ahead], 30);
     });
-    if (t < p.slow) pin('Splash! Slow feet', [p.x * X, 0.4, -2.6], 40);
-    const size = alone ? 1.4 : 1;
-    x.save(); x.translate(0, alone ? 180 : 166); x.scale(size, size);
-    for (let i = 0; i < 3; i++) heart(x, (i - 1) * 62, 0, i < p.hearts);
+    if (t < p.slow) pin('Splash! Slow feet', [p.x * X, 0.4, -2.6], 30);
+    plate(x, -72, 92, 144, 48);
+    x.save(); x.translate(0, 120); x.scale(0.7, 0.7);
+    for (let i = 0; i < 3; i++) heart(x, (i - 1) * 60, 0, i < p.hearts ? COLORS[side] : '#DDE1E4');
     x.restore();
-    if (t < p.safe) {
-      x.save(); x.translate(0, alone ? 778 : 816); x.scale(size, size);
-      x.fillStyle = INK; x.beginPath(); x.roundRect(-100, -22, 200, 44, 18); x.fill();
-      text(x, `Safe ${(p.safe - t).toFixed(1)}s`, 0, 1, 27, '#7df5ef');
-      x.restore();
-    }
+    if (t < p.safe) label(x, `Safe ${(p.safe - t).toFixed(1)}s`, 0, 772);
     const full = Math.min(1, 1 - (p.ready - t) / RECHARGE);
-    x.save(); x.translate(0, alone ? 850 : 871); x.scale(size, size);
-    x.fillStyle = INK; x.beginPath(); x.roundRect(-160, -23, 320, 46, 23); x.fill();
-    x.fillStyle = full < 1 ? '#6d7f99' : COLORS[side]; x.beginPath(); x.roundRect(-154, -17, 34 + 274 * full, 34, 17); x.fill();
-    text(x, full < 1 ? 'Recharging' : 'Flick to shoo', 0, 1, 26, full < 1 ? '#fff' : INK);
-    x.restore();
+    label(x, full < 1 ? 'Recharging' : 'Flick to shoo', 0, 830);
+    meter(x, -100, 862, 200, 6, full, COLORS[side]);
   }
 
   return {

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Campus Games</title>
-<link rel="preload" href="fonts/rubik-latin-900-italic.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/geist-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -18,14 +18,16 @@
     <div id="slab">
       <p id="brand">Campus Games</p>
       <h1 id="title">Pick a game</h1>
-      <p id="note">Scan with your phone. It becomes your hand.</p>
+      <p id="note"></p>
       <p id="points" role="status" hidden></p>
-      <ol id="slots"><li></li><li></li><li></li><li></li></ol>
+      <div id="who">
+        <div id="join"><div id="qr"></div><p class="scan">Scan with your phone <span>It becomes your hand.</span></p><p id="link"></p></div>
+        <ol id="slots"><li></li><li></li><li></li><li></li></ol>
+      </div>
       <fieldset id="modes"><legend class="sr">Who to play</legend></fieldset>
       <input id="invite" class="field" aria-label="Link for your friend" readonly hidden>
       <button id="start">Start</button>
     </div>
-    <div id="join"><div id="qr"></div><p id="link"></p></div>
     <nav><button id="me" type="button">Create your player</button><button id="ranks" type="button">Leaderboard</button><button id="more" type="button">Options</button></nav>
     <div id="strip">
       <div><p id="hint"></p><button id="surprise" type="button">Surprise me</button></div>

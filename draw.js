@@ -2,8 +2,9 @@ import { drawMenu } from './world.js';
 
 // Shared drawing for the flat layer on top of the 3D world: scores, text and markers. The stage is always 1600 x 900 units; `view` holds the visible edges, which can be wider or taller.
 export const W = 1600, H = 900;
-export const COLORS = ['#ffc53d', '#ff6f59'], INK = '#10243e';
-const FONT = 'Rubik, system-ui, sans-serif'; // style.css loads it
+export const COLORS = ['#1F5FE0', '#D9411E'], INK = '#14171A';
+const FONT = 'Geist, system-ui, sans-serif'; // style.css loads it
+const PLATE = 'rgb(255 255 255 / .88)', TRACK = 'rgb(20 23 26 / .16)';
 
 export function drawStage(canvas, now, shake, game, ...menu) {
   const dpr = Math.min(2, devicePixelRatio), w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
@@ -36,32 +37,52 @@ export function split(x, view, paint, views = [0, 1]) {
     paint(side, half);
     x.restore();
   }
-  x.fillStyle = INK; x.fillRect(796, view.T, 8, view.B - view.T);
+  x.fillStyle = '#fff'; x.fillRect(798, view.T, 4, view.B - view.T);
 }
 
-// A box with the same slant as the type.
-function plate(x, left, top, width, height, color) {
-  const lean = height * 0.1;
-  x.fillStyle = color; x.beginPath();
-  x.moveTo(left + lean, top); x.lineTo(left + width + lean, top); x.lineTo(left + width - lean, top + height); x.lineTo(left - lean, top + height);
-  x.fill();
+// The see-through white box behind anything that sits on the 3D view.
+export function plate(x, left, top, width, height) {
+  x.fillStyle = PLATE; x.beginPath(); x.roundRect(left, top, width, height, 8); x.fill();
 }
 
-// The score at the top: a plate in each player's colour. `middle` is optional text between them, such as a clock.
+// The score at the top, with a thin bar in each player's colour. `middle` is optional text between the scores, such as a clock.
 export function scoreboard(x, score, names, middle) {
-  const gap = middle === undefined ? 0 : 65;
+  const gap = middle === undefined ? 0 : 56, wide = 270 + gap;
+  plate(x, 800 - wide, 20, wide * 2, 60);
   for (const s of [0, 1]) {
-    const left = s ? 800 + gap : 400 - gap, box = s ? left : left + 300;
-    plate(x, left, 34, 400, 84, COLORS[s]);
-    plate(x, box, 34, 100, 84, INK);
-    text(x, score[s], box + 50, 79, 58, COLORS[s]);
-    text(x, names[s], s ? left + 122 : left + 278, 78, 34, INK, s ? 'left' : 'right', 250);
+    const way = s ? 1 : -1;
+    x.fillStyle = COLORS[s]; x.fillRect(800 + way * (wide - 14) - 3, 32, 6, 36);
+    text(x, names[s], 800 + way * (wide - 30), 51, 28, INK, s ? 'right' : 'left', 160);
+    text(x, score[s], 800 + way * (gap + 38), 51, 38);
   }
-  if (middle !== undefined) { plate(x, 735, 34, 130, 84, '#fff'); text(x, middle, 800, 79, 46, INK); }
-  else plate(x, 797, 34, 6, 84, '#fff');
+  x.fillStyle = TRACK;
+  if (middle === undefined) x.fillRect(799, 34, 2, 32);
+  else { x.fillRect(743, 34, 2, 32); x.fillRect(855, 34, 2, 32); text(x, middle, 800, 51, 30); }
 }
 
-export function text(x, str, cx, cy, size, color = '#fff', align = 'center', max) {
-  x.font = `italic 900 ${size}px ${FONT}`; x.fillStyle = color; x.textAlign = align; x.textBaseline = 'middle';
+export function text(x, str, cx, cy, size, color = INK, align = 'center', max) {
+  x.font = `${size < 34 ? 500 : 600} ${size}px ${FONT}`; x.fillStyle = color; x.textAlign = align; x.textBaseline = 'middle';
+  // Canvas has no tabular figures, so centred numbers get one equal cell for each digit and don't shiver as they count.
+  if (align === 'center' && /^\d+$/.test(str)) {
+    const cell = x.measureText('0').width;
+    return [...String(str)].forEach((n, i, all) => x.fillText(n, cx + (i - (all.length - 1) / 2) * cell, cy));
+  }
   x.fillText(str, cx, cy, max);
+}
+
+// Words on a plate, readable over anything. `dot` is an optional player colour, and `inside` keeps the plate between its L and R.
+export function label(x, str, cx, cy, size = 28, dot, inside) {
+  text(x, '', 0, 0, size); // sets the font, so it can be measured
+  const lead = dot ? size * 0.75 : 0, half = x.measureText(str).width / 2 + size * 0.55 + lead / 2, high = size * 1.75;
+  if (inside) cx = Math.max(inside.L + half + 20, Math.min(inside.R - half - 20, cx));
+  plate(x, cx - half, cy - high / 2, half * 2, high);
+  text(x, str, cx + lead / 2, cy + size * 0.04, size);
+  if (dot) { x.fillStyle = dot; x.beginPath(); x.arc(cx - half + size * 0.85, cy, size * 0.22, 0, 7); x.fill(); }
+}
+
+// A thin bar that fills to `part`, from 0 to 1. A `flip` one fills from the right.
+export function meter(x, left, top, width, height, part, color, flip) {
+  const full = width * Math.max(0, Math.min(1, part));
+  x.fillStyle = TRACK; x.fillRect(left, top, width, height);
+  x.fillStyle = color; x.fillRect(flip ? left + width - full : left, top, full, height);
 }

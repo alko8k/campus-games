@@ -1,5 +1,5 @@
 import { newRace, start, stroke, tick, BREAKERS, SPRINT, GOAL, LIMIT, LAG } from './longboat-rules.js';
-import { split, text, COLORS, INK } from './draw.js';
+import { split, text, label, plate, meter, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, eyes, model, paint, point, render } from './world.js';
 
 export const TITLE = 'Longboat race';
@@ -203,43 +203,32 @@ export function create(table) {
     const i = g.beats.findIndex(t => t > now), next = i < 0 ? now + 1 : g.beats[i];
     const prev = i > 0 ? g.beats[i - 1] : next - 1;
     const left = (next - now) / (next - prev), hit = i > 0 && now - prev < 0.12;
-    x.fillStyle = 'rgb(16 36 62 / .5)'; x.beginPath(); x.arc(0, 0, 110, 0, 7); x.fill();
-    x.fillStyle = hit ? '#fff' : INK; x.beginPath(); x.arc(0, 0, 40, 0, 7); x.fill();
-    x.fillStyle = COLORS[s]; x.beginPath(); x.arc(0, 0, 24, 0, 7); x.fill();
-    x.strokeStyle = left < 0.15 ? '#fff' : 'rgb(255 255 255 / .7)'; x.lineWidth = left < 0.15 ? 12 : 7;
+    x.fillStyle = 'rgb(255 255 255 / .8)'; x.beginPath(); x.arc(0, 0, 110, 0, 7); x.fill();
+    x.fillStyle = COLORS[s]; x.beginPath(); x.arc(0, 0, hit ? 40 : 24, 0, 7); x.fill();
+    x.strokeStyle = '#5B636B'; x.lineWidth = 2; x.beginPath(); x.arc(0, 0, 40, 0, 7); x.stroke();
+    x.strokeStyle = left < 0.15 ? COLORS[s] : INK; x.lineWidth = left < 0.15 ? 9 : 4;
     x.beginPath(); x.arc(0, 0, 40 + Math.min(1, left) * 62, 0, 7); x.stroke();
     const b = g.boats[s], hurt = now - b.crashAt < 0.7;
-    if (hurt || BREAKERS[b.breaker] - b.d <= 5) {
-      x.fillStyle = INK; x.beginPath(); x.roundRect(-143, -178, 286, 56, 18); x.fill();
-      text(x, hurt ? 'Wave hit!' : b.clear ? 'Bow up!' : 'Beat the wave!', 0, -149, 32);
-    }
+    if (hurt || BREAKERS[b.breaker] - b.d <= 5) label(x, hurt ? 'Wave hit!' : b.clear ? 'Bow up!' : 'Beat the wave!', 0, -149, 30);
     const r = rated[s];
-    if (r && now - r.now < 0.6) {
-      x.strokeStyle = INK; x.lineWidth = 8; x.lineJoin = 'round';
-      text(x, '', 0, 0, 44); // sets the font for the outline
-      const word = r.bonus ? 'Crew boost!' : WORDS[r.r];
-      x.strokeText(word, 0, 80);
-      text(x, word, 0, 80, 44, r.r === 'off' ? '#fff' : COLORS[s]);
-    }
+    if (r && now - r.now < 0.6) label(x, r.bonus ? 'Crew boost!' : WORDS[r.r], 0, 138, 30);
   }
 
   function progress(x) {
-    x.fillStyle = INK; x.beginPath(); x.roundRect(300, 30, 1000, 112, 24); x.fill();
+    plate(x, 380, 20, 840, 84);
     for (const s of [0, 1]) {
-      const y = 60 + s * 52, p = Math.min(1, g.boats[s].d / GOAL);
+      const y = 44 + s * 36, p = Math.min(1, g.boats[s].d / GOAL);
       // Four perfect strokes in a row lift the whole crew.
       for (let i = 0; i < 4; i++) {
-        x.fillStyle = i < g.boats[s].sync % 4 ? COLORS[s] : 'rgb(16 36 62 / .5)';
-        x.beginPath(); x.arc(1335 + i * 25, y, 9, 0, 7); x.fill();
+        x.fillStyle = i < g.boats[s].sync % 4 ? COLORS[s] : '#DDE1E4';
+        x.beginPath(); x.arc(1072 + i * 17, y, 5, 0, 7); x.fill();
       }
-      text(x, nameOf(s), 480, y, 32, '#fff', 'right', 160);
-      x.fillStyle = 'rgb(255 255 255 / .2)'; x.beginPath(); x.roundRect(500, y - 9, 680, 18, 9); x.fill();
-      x.fillStyle = COLORS[s]; x.beginPath(); x.roundRect(500, y - 9, Math.max(18, 680 * p), 18, 9); x.fill();
-      x.beginPath(); x.arc(500 + 680 * p, y, 18, 0, 7); x.fill();
-      x.strokeStyle = '#fff'; x.lineWidth = 4; x.stroke();
+      text(x, nameOf(s), 400, y + 1, 26, INK, 'left', 150);
+      meter(x, 570, y - 2, 480, 4, p, COLORS[s]);
+      x.fillStyle = COLORS[s]; x.beginPath(); x.arc(570 + 480 * p, y, 9, 0, 7); x.fill();
     }
-    x.fillStyle = '#ff9d2e'; for (let y = 48; y <= 124; y += 25) { x.beginPath(); x.arc(1215, y, 10, 0, 7); x.fill(); }
-    text(x, Math.ceil(Math.max(0, LIMIT - g.elapsed)), 1262, 86, 34);
+    x.fillStyle = INK; x.fillRect(1049, 32, 2, 60); // the finish
+    text(x, Math.ceil(Math.max(0, LIMIT - g.elapsed)), 1180, 63, 34);
   }
 
   return {
@@ -270,7 +259,7 @@ export function create(table) {
       world(now);
       if (g.winner === null) split(x, view, s => {
         const size = views.length > 1 ? 1 : 1.25;
-        x.save(); x.translate(0, 725); x.scale(size, size);
+        x.save(); x.translate(0, 685); x.scale(size, size);
         beatRing(x, s, now);
         x.restore();
       }, views);

@@ -1,5 +1,5 @@
 import { newShootout, shoot, tick, hoopAt, golden, FLIGHT, IN } from './hoops-rules.js';
-import { split, scoreboard, text, COLORS, INK } from './draw.js';
+import { split, scoreboard, label, COLORS } from './draw.js';
 import { THREE, newScene, bay, person, eyes, model, point, render, toStage } from './world.js';
 
 export const TITLE = 'Basketball';
@@ -162,28 +162,17 @@ export function create(table) {
 
   // What your next ball is worth, in your own view only.
   function bonus(x, s, now) {
-    if (golden(g, s) && now >= g.ready[s]) {
-      x.fillStyle = '#ffcf34';
-      x.beginPath(); x.roundRect(-108, 824, 216, 52, 16); x.fill();
-      text(x, 'Gold ball +2', 0, 851, 30, INK);
-    }
-    if (g.streak[s] >= 2) {
-      x.fillStyle = INK;
-      x.beginPath(); x.roundRect(-138, 132, 276, 46, 18); x.fill();
-      text(x, g.streak[s] === 2 ? 'Next basket +1' : `${g.streak[s]} in a row  •  +1`, 0, 156, 26, COLORS[s]);
-    }
+    if (golden(g, s) && now >= g.ready[s]) label(x, 'Gold ball +2', 0, 850);
+    if (g.streak[s] >= 2) label(x, g.streak[s] === 2 ? 'Next basket +1' : `${g.streak[s]} in a row, +1`, 0, 116);
   }
 
   // Points pop up above the hoop, kept inside `half`, the view through `cam`.
   function pop(x, s, now, cam, half) {
     const won = popups[s], old = won ? now - won.at : 9;
     if (old >= 1.1) return;
-    const str = won.miss && s !== cam.userData.side ? 'Miss' : won.str, size = s === cam.userData.side ? 72 : 46;
+    const str = won.miss && s !== cam.userData.side ? 'Miss' : won.str, size = s === cam.userData.side ? 44 : 32;
     const [px, py] = toStage([LANE[s] + hoopAt(g, now) * WIDE, RIM + 0.95 + old * 0.3, HOOPZ], cam);
-    text(x, '', 0, 0, size); x.lineWidth = 14; x.strokeStyle = INK; x.lineJoin = "round"; // sets the font, so it can be measured
-    const mid = views.length > 1 ? 400 + cam.userData.half * 800 : 800, room = x.measureText(str).width / 2 + 20;
-    const cx = Math.max(half.L + room, Math.min(half.R - room, px - mid));
-    x.strokeText(str, cx, py); text(x, str, cx, py, size, COLORS[s]);
+    label(x, str, px - (views.length > 1 ? 400 + cam.userData.half * 800 : 800), py, size, COLORS[s], half);
   }
 
   return {

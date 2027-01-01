@@ -1,5 +1,5 @@
 import { newGame, stamina, COST, startRound, punch, tick, LAND, RECOVER, HEALTH, ROUND } from './boxing-rules.js';
-import { split, scoreboard, text, COLORS, INK } from './draw.js';
+import { split, scoreboard, label, plate, meter, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, eyes, model, paint, point, render, toStage } from './world.js';
 
 export const TITLE = 'Boxing';
@@ -19,7 +19,7 @@ export function create(table) {
 
   function swing(s, power, travel, now) {
     if (!punch(g, s, travel, now)) {
-      if (g.nextAt === null && !g.punch[s] && now >= g.freeAt[s] && stamina(g, s, now) < COST) say(s, 'Rest', 'Let the blue bar refill');
+      if (g.nextAt === null && !g.punch[s] && now >= g.freeAt[s] && stamina(g, s, now) < COST) say(s, 'Rest', 'Let the thin bar refill');
       return;
     }
     const again = thrown[s]?.dir === g.punch[s].dir;
@@ -66,7 +66,7 @@ export function create(table) {
         table.sound(e.power < 1 ? 200 : 130, 0.4, 0.15);
       } else if (e.type === 'miss') {
         say(s, 'Missed', 'You are open', 80);
-        say(d, 'Dodged!', '+12 stamina • Counter now', 30);
+        say(d, 'Dodged!', '+12 stamina, counter now', 30);
         table.sound(520, 0.15, 0.08);
       } else if (e.type === 'round' || e.type === 'over') {
         if (!g.health[1 - w]) {
@@ -250,31 +250,22 @@ export function create(table) {
 
       split(x, visible, (side, part) => {
         const i = views.indexOf(side), foe = 1 - side, hit = hurt[foe], mine = hurt[side];
-        if (mine && now >= mine.at && now - mine.at < 0.3) { x.fillStyle = `rgb(255 60 40 / ${0.25 * (1 - (now - mine.at) / 0.3)})`; x.fillRect(part.L, part.T, part.R - part.L, part.B - part.T); }
+        if (mine && now >= mine.at && now - mine.at < 0.3) { x.fillStyle = `rgb(20 23 26 / ${0.35 * (1 - (now - mine.at) / 0.3)})`; x.fillRect(part.L, part.T, part.R - part.L, part.B - part.T); }
         if (hit && now >= hit.at && now - hit.at < 0.4) {
-          const [px, py] = toStage(stars[foe].position, own[i].cam), cx = Math.max(part.L + 140, Math.min(part.R - 140, px - (views.length > 1 ? 400 + i * 800 : 800)));
-          x.lineJoin = 'round'; x.strokeStyle = INK; x.lineWidth = 10;
-          const word = hit.uppercut ? 'Uppercut!' : hit.big ? 'Double!' : 'Pow!', size = hit.big ? 68 : 48;
-          text(x, word, cx, py - 100, size, INK);
-          x.strokeText(word, cx, py - 100);
-          text(x, word, cx, py - 100, size);
+          const [px, py] = toStage(stars[foe].position, own[i].cam);
+          label(x, hit.uppercut ? 'Uppercut!' : hit.big ? 'Double!' : 'Hit!', px - (views.length > 1 ? 400 + i * 800 : 800), py - 100, hit.big ? 44 : 34, null, part);
         }
         const state = repeat ? 'Knockout replay' : g.nextAt !== null ? '' : now < g.open[foe] ? 'Counter now!' : now < g.wobbleUntil[side] ? 'Wobble!' : g.guard[side] ? 'Guarding' : '';
-        if (state) {
-          x.fillStyle = INK; x.beginPath(); x.roundRect(-160, 828, 320, 56, 28); x.fill();
-          text(x, state, 0, 857, 32, repeat ? COLORS[replay.by] : '#fff');
-        }
+        if (state) label(x, state, 0, 850, 30, repeat && COLORS[replay.by]);
       }, views);
       const left = begun ? Math.max(0, Math.ceil(g.ends - now)) : ROUND;
       scoreboard(x, g.wins, [nameOf(0), nameOf(1)], g.winner !== null || g.nextAt !== null ? 'End' : g.sudden ? '!' : Math.min(ROUND, left));
       for (const s of [0, 1]) {
-        const bar = s ? 880 : 320, w = (400 * g.health[s]) / HEALTH;
-        x.fillStyle = INK; x.beginPath(); x.roundRect(bar - 5, 127, 410, 40, 14); x.fill();
-        const energy = stamina(g, s, now);
-        x.fillStyle = INK; x.fillRect(bar - 5, 171, 410, 17);
-        x.fillStyle = energy >= COST ? '#74e7ff' : '#ff735d';
-        x.fillRect(s ? bar : bar + 400 - energy * 4, 174, energy * 4, 11);
-        x.fillStyle = COLORS[s]; x.fillRect(s ? bar : bar + 400 - w, 132, w, 30);
+        // Health, and under it the stamina a punch needs, grey while there is too little for one.
+        const left = s ? 814 : 474, energy = stamina(g, s, now);
+        plate(x, left, 88, 312, 38);
+        meter(x, left + 12, 98, 288, 10, g.health[s] / HEALTH, COLORS[s], !s);
+        meter(x, left + 12, 113, 288, 4, energy / 100, energy >= COST ? INK : '#5B636B', !s);
       }
     },
   };

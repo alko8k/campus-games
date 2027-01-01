@@ -1,5 +1,5 @@
 import { newGame, swing, tick, restartPoint, receiver, height, across, BOUNCE, SERVE } from './pong-rules.js';
-import { split, scoreboard, text, INK } from './draw.js';
+import { split, scoreboard, label, INK, COLORS } from './draw.js';
 import { newScene, bay, person, eyes, model, paint, point, render, toStage } from './world.js';
 
 export const TITLE = 'Ping pong';
@@ -90,12 +90,6 @@ export function create(table) {
     return [across(g.ball, p) * WIDE, TOP + 0.045 + height(p, out) * 0.62, along(REACH)];
   }
 
-  function pill(x, str, cx, top, width, size, back, color) {
-    x.fillStyle = back;
-    x.beginPath(); x.roundRect(cx - width / 2, top, width, 54, 21); x.fill();
-    text(x, str, cx, top + 28, size, color);
-  }
-
   return {
     begin(now) { restartPoint(g, now); cpuAt = null; announceServe(); },
     swing: hit,
@@ -135,12 +129,11 @@ export function create(table) {
         if (!g.ball || g.ball.out || p >= 1.05 || s !== receiver(g)) return;
         // The ring closes on the player at the moment they should swing.
         const left = Math.max(0, 1 - p), i = views.indexOf(s), [cx, cy, m] = toStage(flight(1), own[i].cam);
-        x.strokeStyle = left < 0.12 ? '#fff' : 'rgb(255 255 255 / .75)';
-        x.lineWidth = left < 0.12 ? 11 : 6;
-        x.beginPath(); x.arc(cx - (views.length > 1 ? 400 + i * 800 : 800), cy, (0.07 + left * 0.45) * m, 0, 7); x.stroke();
-        if (g.rally >= 3) pill(x, 'Perfect hit to smash', 0, 836, 304, 26, '#ffe066', INK);
+        x.beginPath(); x.arc(cx - (views.length > 1 ? 400 + i * 800 : 800), cy, (0.07 + left * 0.45) * m, 0, 7);
+        for (const [color, width] of [['#fff', 8], left < 0.12 ? [COLORS[s], 8] : [INK, 3]]) { x.strokeStyle = color; x.lineWidth = width; x.stroke(); }
+        if (g.rally >= 3) label(x, 'Perfect hit to smash', 0, 850);
       }, views);
-      if (g.rally > 1) pill(x, `Rally ${g.rally}`, 800, 135, 194, 32, INK);
+      if (g.rally > 1) label(x, `Rally ${g.rally}`, 800, 116);
       scoreboard(x, g.score, [nameOf(0), nameOf(1)]);
     },
   };

@@ -1,5 +1,5 @@
 import { newGame, roll, score, knock, hook, path, trick, PINS, FRAMES } from './bowling-rules.js';
-import { split, scoreboard, text, COLORS, INK } from './draw.js';
+import { split, scoreboard, label, COLORS, INK } from './draw.js';
 import { THREE, newScene, bay, person, eyes, model, paint, point, render } from './world.js';
 
 export const TITLE = 'Bowling';
@@ -255,12 +255,9 @@ export function create(table) {
       split(x, view, () => {}, views);
 
       scoreboard(x, [score(g, 0), score(g, 1)], [nameOf(0), nameOf(1)], g.frame >= FRAMES && (g.winner === null || g.tie[0].length) ? 'Tie' : `${Math.min(g.frame + 1, FRAMES)}/${FRAMES}`);
-      x.fillStyle = INK; x.beginPath(); x.roundRect(660, 128, 280, 50, 16); x.fill();
-      text(x, `${nameOf(side)}'s turn`, 800, 154, 30, COLORS[side], 'center', 250);
-      for (const s of [0, 1]) text(x, '★'.repeat(stars[s].size), s ? 1000 : 600, 154, 36, COLORS[s]);
-      if (phase !== 'aim') return;
-      x.fillStyle = INK; x.beginPath(); x.roundRect(490, 186, 620, 48, 16); x.fill();
-      text(x, [surface.name, CHALLENGES[g.frame]].filter(Boolean).join('  ★  '), 800, 211, 27, '#fff', 'center', 590);
+      label(x, `${nameOf(side)}'s turn`, 800, 116, 28, COLORS[side]);
+      for (const s of [0, 1]) if (stars[s].size) label(x, `${stars[s].size} ${stars[s].size > 1 ? 'stars' : 'star'}`, s ? 1080 : 520, 116, 28, COLORS[s]);
+      if (phase === 'aim') label(x, [surface.name, CHALLENGES[g.frame]].filter(Boolean).join(', '), 800, 172, 26);
     },
   };
 }
