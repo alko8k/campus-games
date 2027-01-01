@@ -2,7 +2,7 @@ import { drawMenu } from './world.js';
 
 // Shared drawing for the flat layer on top of the 3D world: scores, text and markers. The stage is always 1600 x 900 units; `view` holds the visible edges, which can be wider or taller.
 export const W = 1600, H = 900;
-export const COLORS = ['#ffc53d', '#ff6f59'], INK = '#10243e';
+export const COLORS = ['#1F5FE0', '#D9411E'], INK = '#14171A';
 const FONT = 'Rubik, system-ui, sans-serif'; // style.css loads it
 
 export function drawStage(canvas, now, shake, game, ...menu) {

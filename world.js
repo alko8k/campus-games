@@ -310,10 +310,10 @@ export function drawMenu(now, live = [], front = 1) {
     const hand = s ? p.left : p.right, sway = Math.sin(now * 5 + s);
     if (live[s]) {
       const [x, y, z] = live[s];
-      hand.position.set((s ? 0.34 : -0.34) - x * 0.27, 0.93 + y * 0.38, z * 0.38);
+      hand.position.set((s ? 0.3 : -0.3) - x * 0.3, 1.1 + y * 0.35, 0.15 + z * 0.35);
       return point(hand, live[s]);
     }
-    hand.position.y += 0.62; hand.position.x += s ? 0.08 : -0.08; hand.rotation.z = sway * 0.35;
+    hand.position.set((s ? 1 : -1) * (0.38 + sway * 0.05), 1.55, 0.16);
   });
   render(menu.scene, [menu.cam], now);
 }

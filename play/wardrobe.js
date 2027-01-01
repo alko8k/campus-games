@@ -1,13 +1,14 @@
 // Phone and laptop share this list, so only small numbers go over the wire.
 export const choices = {
-  outfit: ['Classic', 'Hoodie', 'Varsity jacket', 'Jersey'],
-  hat: ['None', 'Cap', 'Goose', 'Crown'],
+  body: ['Default', 'One', 'Two'],
+  outfit: ['T-shirt', 'Long sleeves', 'Jacket'],
+  hat: ['None', 'Cap', 'Goose cap', 'Gold band'],
   glasses: ['None', 'Round'],
   bag: ['None', 'Backpack'],
   pin: ['None', 'Star'],
-  hair: ['Default', 'Swoop', 'Curls', 'Buzz'],
-  color: ['Default', 'Ink', 'Chestnut', 'Blond', 'Rose', 'Teal'],
-  skin: ['Default', 'Porcelain', 'Peach', 'Honey', 'Bronze', 'Umber', 'Espresso'],
+  hair: ['Default', 'Short', 'Slicked back', 'Swept', 'Curly', 'Bob', 'Long', 'Ponytail', 'Shaved'],
+  color: ['Default', 'Black', 'Brown', 'Blond', 'Red', 'Grey'],
+  skin: ['Default', 'Lightest', 'Light', 'Medium', 'Tan', 'Brown', 'Deep'],
   dance: ['Bounce', 'Twist', 'Wave'],
 };
 const LABELS = { color: 'Hair color', dance: 'Win dance' };

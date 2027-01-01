@@ -1,27 +1,28 @@
 // The players: realistic bodies from models/people.py, posed every frame from where a game puts the head, hands and feet.
 import * as THREE from './vendor/three.js';
 import { camera } from './world.js';
-import { COLORS } from './draw.js';
 import { clothes } from './play/clothes.js';
 
 const BODIES = ['man', 'woman'];
-const HAIRS = ['HairShort', 'HairSwept', 'HairCurly', 'HairBob', 'HairLong', 'HairTail']; // in the wardrobe's order, after Default. The last choice is a buzz cut.
+const HAIRS = ['HairShort', 'HairCrop', 'HairSwept', 'HairCurly', 'HairBob', 'HairLong', 'HairTail']; // in the wardrobe's order, after Default. The last choice is a buzz cut.
 const HAIR_COLORS = ['#2b2523', '#6a4630', '#d9b679', '#8d3f33', '#8b8f94'];
+const SHIRTS = ['#2b57bd', '#c9482c']; // COLORS in draw.js, as cloth
 const SKINS = [['light', 1.08, 1.04, 1.02], ['light', 1, 0.95, 0.9], ['light', 0.86, 0.75, 0.64], ['light', 0.66, 0.52, 0.42], ['dark', 1.35, 1.35, 1.35], ['dark', 0.95, 0.93, 0.95]];
-const DEFAULTS = [{ body: 0, hair: 0, color: 0, skin: 1 }, { body: 1, hair: 5, color: 1, skin: 2 }];
+const DEFAULTS = [{ body: 0, hair: 0, color: 0, skin: 1 }, { body: 1, hair: 6, color: 1, skin: 2 }];
 const bodies = [], pictures = {}, looks = [{}, {}], made = new Map();
+const waiting = new THREE.LoadingManager(), images = new THREE.TextureLoader(waiting);
 
 export async function load() {
-  const loader = new THREE.GLTFLoader(), images = new THREE.TextureLoader();
-  const names = ['man-light', 'man-dark', 'woman-light', 'woman-dark', ...HAIRS.map(h => h.toLowerCase()), 'brow', 'lash', 'eye', 'tee', 'tee-bumps', 'sleeves', 'sleeves-bumps', 'jacket', 'jacket-bumps', 'pants', 'shoes'];
-  await Promise.all([
-    ...BODIES.map(async (b, i) => { bodies[i] = study((await loader.loadAsync(`models/${b}.glb`)).scene); }),
-    ...names.map(async n => {
-      const t = pictures[n] = await images.loadAsync(`models/skins/${n}.webp`);
-      t.flipY = false; t.anisotropy = 4;
-      if (!n.endsWith('bumps')) t.colorSpace = THREE.SRGBColorSpace;
-    }),
-  ]);
+  const loader = new THREE.GLTFLoader();
+  await Promise.all(BODIES.map(async (b, i) => { bodies[i] = study((await loader.loadAsync(`models/${b}.glb`)).scene); }));
+  for (const side of [0, 1]) figure(side); // asks for the pictures that nearly every game needs
+  await new Promise(done => { waiting.onLoad = done; });
+}
+
+// Loads a picture the first time something wears it.
+function picture(name) {
+  if (!name) return null;
+  return pictures[name] ||= Object.assign(images.load(`models/skins/${name}.webp`), { flipY: false, anisotropy: 4, colorSpace: name.endsWith('bumps') ? '' : THREE.SRGBColorSpace });
 }
 
 // Where every bone rests, measured from the feet.
@@ -42,7 +43,7 @@ export function dress(side, look) {
 function material(name, settings) {
   const key = name + JSON.stringify(settings);
   if (!made.has(key)) {
-    const { map, bumps, color = '#ffffff', ...rest } = settings, m = new THREE.MeshStandardMaterial({ ...rest, map: pictures[map] || null, normalMap: pictures[bumps] || null });
+    const { map, bumps, color = '#ffffff', ...rest } = settings, m = new THREE.MeshStandardMaterial({ ...rest, map: picture(map), normalMap: picture(bumps) });
     if (Array.isArray(color)) m.color.setRGB(...color); else m.color.set(color);
     m.normalScale.setScalar(1.6);
     m.name = name;
@@ -63,22 +64,21 @@ function figure(side) {
     o.castShadow = o.receiveShadow = true;
     o.frustumCulled = false; // its resting size says nothing about where the bones put it
   }
-  const [tone, ...tint] = SKINS[pick('skin')], hairs = HAIR_COLORS[pick('color')], team = COLORS[side], outfit = look.outfit || 0;
-  const skin = material('Skin', { map: `${BODIES[pick('body')]}-${tone}`, color: tint, roughness: 0.58 });
-  const cut = { alphaTest: 0.35, side: THREE.DoubleSide, alphaToCoverage: true };
-  const cloth = (name, color, roughness = 0.92) => material(name, { map: name, bumps: `${name}-bumps`, color, roughness, side: THREE.DoubleSide });
+  const [tone, ...tint] = SKINS[pick('skin')], hairs = HAIR_COLORS[pick('color')], team = SHIRTS[side], outfit = look.outfit || 0;
+  const sex = BODIES[pick('body')], skin = material('Skin', { map: `${sex}-${tone}`, color: tint, roughness: 0.58 });
+  const cut = { alphaTest: 0.25, side: THREE.DoubleSide, alphaToCoverage: true };
+  const cloth = (name, color, roughness = 0.92, bumps = `${name}-bumps`) => material(name, { map: name, bumps, color, roughness, side: THREE.DoubleSide });
   const wear = {
     Head: skin, Hands: skin, Arms: skin,
-    Teeth: material('Teeth', { color: '#e6e0d6', roughness: 0.35 }),
     Eyes: material('Eyes', { map: 'eye', roughness: 0.08 }),
     Brow: material('Brow', { map: 'brow', color: hairs, roughness: 0.9, transparent: true, depthWrite: false }),
     Lash: material('Lash', { map: 'lash', roughness: 0.9, ...cut }),
-    Pants: cloth('pants', '#3a4149'), Shoes: material('Shoes', { map: 'shoes', color: '#eceeee', roughness: 0.7 }),
-    Tee: outfit === 0 && cloth('tee', team),
+    Pants: cloth('pants', '#3a4149', 0.92, 'tee-man-bumps'), Shoes: material('Shoes', { map: 'shoes', color: '#eceeee', roughness: 0.7 }),
+    Tee: outfit === 0 && cloth(`tee-${sex}`, team),
     Sleeves: outfit === 1 && cloth('sleeves', team),
     Jacket: outfit === 2 && cloth('jacket', '#23282d', 0.8), Under: outfit === 2 && cloth('jacket', team),
   };
-  for (const [i, h] of HAIRS.entries()) wear[h] = i === pick('hair') && material(h, { map: h.toLowerCase(), color: hairs, roughness: 0.55, ...cut });
+  for (const [i, h] of HAIRS.entries()) wear[h] = i === pick('hair') && material(h, { map: h.toLowerCase(), color: hairs, roughness: 0.72, ...cut });
   if (outfit) wear.Arms = null;
   for (const [name, o] of Object.entries(meshes)) {
     if (wear[name]) o.material = wear[name]; else { o.removeFromParent(); delete meshes[name]; }
@@ -127,7 +127,7 @@ function puppet({ rig, bones, rest }, handles) {
   const hands = [[-1, 'r', handles.right], [1, 'l', handles.left]].map(([k, s, handle]) => {
     const wrist = home(`hand_${s}`), across = home(`index_01_${s}`).clone().sub(home(`pinky_01_${s}`)).normalize();
     const ahead = flat(home(`middle_01_${s}`).clone().sub(wrist), across).normalize(), x = across.clone().cross(ahead), palm = x.clone().multiplyScalar(-k);
-    const grip = home(`middle_01_${s}`).clone().sub(wrist).multiplyScalar(0.86).addScaledVector(palm, 0.032);
+    const grip = home(`middle_01_${s}`).clone().sub(wrist).multiplyScalar(0.84).addScaledVector(palm, 0.027);
     const curl = q().identity(), bend = (axis, a) => q().setFromAxisAngle(axis, a), axis = ahead.clone().cross(palm);
     // Closes the fingers round whatever is held, or leaves them loosely open.
     function fingers(closed) {
@@ -164,8 +164,8 @@ function puppet({ rig, bones, rest }, handles) {
       if (h.held !== held) h.fingers(h.held = held);
       set(`clavicle_${s}`, chest);
       const shoulder = home(`upperarm_${s}`).clone().sub(home(`clavicle_${s}`)).applyQuaternion(chest).add(at[`clavicle_${s}`]);
-      const rise = Math.max(0, handle.position.y - shoulder.y);
-      set(`clavicle_${s}`, q().setFromAxisAngle(AHEAD, k * Math.min(0.4, rise * 0.7)).multiply(chest));
+      const shrug = Math.min(0.4, Math.max(-0.14, (handle.position.y - shoulder.y) * 0.7)); // shoulders drop with the arms and rise with them
+      set(`clavicle_${s}`, q().setFromAxisAngle(AHEAD, k * shrug).multiply(chest));
       const up = UP.clone().applyQuaternion(handle.quaternion), pole = v(k * 0.55, -1, -0.45).applyQuaternion(chest);
       let along = handle.position.clone().sub(shoulder).normalize(), grab = q(), arm;
       for (let i = 0; i < 2; i++) { // the hand's angle needs the forearm's and the other way round, so settle them in two rounds
@@ -206,7 +206,7 @@ export function person(side) {
   };
   clothes(p, fig.look, fig.team);
   const rest = Object.entries(p).filter(([k, o]) => o.isObject3D && k !== 'root').map(([k, o]) => [k, o.position.clone()]);
-  const faces = Object.values(fig.meshes).filter(m => m.morphTargetInfluences), mood = { Smile: 0.5, Ouch: 0, Blink: 0 };
+  const faces = Object.values(fig.meshes).filter(m => m.morphTargetInfluences), mood = { Smile: 0.35, Ouch: 0, Blink: 0 };
   const show = () => faces.forEach(m => { for (const n in mood) m.morphTargetInfluences[m.morphTargetDictionary[n]] = mood[n]; });
   // Back to a standing pose with a little breathing. Call it first each frame, then change what you need.
   p.stand = now => {
@@ -218,7 +218,7 @@ export function person(side) {
     mood.Blink = Math.max(0, 1 - Math.abs((t * 0.9) % 3.4 - 0.1) * 12);
     show();
   };
-  p.face = m => { mood.Smile = m === 'ouch' ? 0 : 0.6; mood.Ouch = m === 'ouch' ? 1 : 0; show(); };
+  p.face = m => { mood.Smile = m === 'ouch' ? 0 : 0.8; mood.Ouch = m === 'ouch' ? 1 : 0; show(); };
   p.stand(0);
   root.userData.pose = puppet(fig, p);
   return p;

@@ -1,57 +1,59 @@
-// Extra pieces worn over a person's model: outfit, hat, bag, glasses and pin.
+// Extra pieces worn over a person's model: hat, bag, glasses and pin. Sizes are in metres, on someone standing with their feet at 0.
 import * as T from '../vendor/three.js';
-const sphere = new T.SphereGeometry(1, 16, 12), block = new T.BoxGeometry();
-const rim = new T.TorusGeometry(0.077, 0.009, 8, 28);
-const paints = new Map();
+const INK = '#1b1f23', WHITE = '#eceeee', GOLD = '#b8924a';
+const paints = new Map(), shapes = {};
+const shape = (name, make) => (shapes[name] ||= make());
+const turned = points => new T.LatheGeometry(points.map(p => new T.Vector2(...p)), 48);
+const crown = () => turned([[0.106, 0], [0.108, 0.03], [0.1, 0.07], [0.078, 0.1], [0.045, 0.118], [0.012, 0.124], [0.012, 0.128], [0, 0.13]]);
+// The peak of a cap: a bent half disc.
+function peak() {
+  const g = new T.CircleGeometry(1, 32, 0, Math.PI).rotateX(Math.PI / 2).scale(0.088, 1, 0.085), at = g.attributes.position;
+  for (let i = 0; i < at.count; i++) at.setY(i, -3.2 * at.getX(i) ** 2 - 0.15 * at.getZ(i));
+  g.computeVertexNormals();
+  return g;
+}
+const pack = () => new T.ExtrudeGeometry(new T.Shape().absarc(0.1, 0.34, 0.05, 0, Math.PI / 2).absarc(-0.1, 0.34, 0.05, Math.PI / 2, Math.PI).absarc(-0.11, 0.04, 0.04, Math.PI, 1.5 * Math.PI).absarc(0.11, 0.04, 0.04, 1.5 * Math.PI, 2 * Math.PI), { depth: 0.1, bevelSize: 0.02, bevelThickness: 0.025, bevelSegments: 4 });
+const strap = side => new T.TubeGeometry(new T.CatmullRomCurve3([[0.09, 1.43, -0.13], [0.1, 1.49, -0.03], [0.105, 1.42, 0.09], [0.115, 1.28, 0.13], [0.165, 1.1, 0.04], [0.14, 1.04, -0.13]].map(([x, y, z]) => new T.Vector3(x * side, y, z))), 32, 0.014, 6);
+
 export function clothes(p, look, team) {
-  const ink = '#1d2740', white = '#fff9eb';
-  function piece(parent, color, at, size, shape = sphere) {
-    if (!paints.has(color)) paints.set(color, new T.MeshStandardMaterial({color, roughness:0.65}));
-    const mesh = new T.Mesh(shape, paints.get(color));
+  function piece(parent, color, geometry, at = [0, 0, 0], turn = [0, 0, 0], metalness = 0) {
+    if (!paints.has(color)) paints.set(color, new T.MeshStandardMaterial({ color, roughness: metalness ? 0.3 : 0.85, metalness, side: T.DoubleSide }));
+    const mesh = new T.Mesh(geometry, paints.get(color));
     mesh.position.set(...at);
-    mesh.scale.set(...size);
+    mesh.rotation.set(...turn);
     mesh.castShadow = mesh.receiveShadow = true;
     parent.add(mesh);
     return mesh;
   }
-  const { head, body } = p;
-  if (look.outfit === 1) {
-    piece(body,team,[0,.54,-.11],[.24,.15,.17]);
-    piece(body,team,[0,.13,.18],[.14,.07,.035]);
-    for (const s of [-1,1]) piece(body,white,[s*.05,.46,.15],[.012,.18,.012],block).rotation.x = -.32;
-  } else if (look.outfit === 2) {
-    piece(body,ink,[0,.26,.018],[.23,.31,.192]);
-    for (const s of [-1,1]) piece(body,white,[s*.19,.39,0],[.085,.115,.12]);
-    for (let i=0;i<4;i++) piece(body,team,[0,.125+.08*i,.21],[.016,.016,.012]);
-  } else if (look.outfit === 3) {
-    for (const s of [-1,1]) piece(body,ink,[s*.112,.28,.164],[.03,.32,.025],block);
-    piece(body,white,[0,.31,.195],[.05,.135,.014],block);
-  }
-  if (look.bag) {
-    piece(body,ink,[0,.27,-.22],[.23,.288,.128]);
-    piece(body,team,[0,.21,-.32],[.19,.115,.05]);
-    for(const s of [-1,1]) piece(body,ink,[s*.136,.43,.077],[.034,.19,.061]);
+  if (look.hat) {
+    const head = new T.Group();
+    head.position.set(0, 1.657, 0.044);
+    head.rotation.x = -0.1;
+    p.worn('head').add(head);
+    if (look.hat === 3) piece(head, GOLD, shape('band', () => turned([[0.103, 0], [0.106, 0], [0.107, 0.022], [0.104, 0.022], [0.103, 0]])), [0, 0.005, 0], [0, 0, 0], 1).scale.z = 1.16;
+    else {
+      const goose = look.hat === 2;
+      piece(head, goose ? WHITE : team, shape('crown', crown)).scale.z = 1.16;
+      piece(head, goose ? '#c98a3a' : team, shape('peak', peak), [0, 0.01, 0.108]);
+      if (goose) for (const s of [-1, 1]) piece(head, INK, shape('bead', () => new T.SphereGeometry(0.008, 12, 8)), [s * 0.05, 0.055, 0.108]);
+    }
   }
   if (look.glasses) {
-    for (const s of [-1,1]) piece(head,ink,[s*.097,.285,.28],[1,1,1],rim);
-    piece(head,ink,[0,.285,.295],[.046,.014,.012],block);
-  }
-  if (look.pin) {
-    for (let i=0;i<5;i++) {
-      const a = i * 2 * Math.PI / 5;
-      piece(body, '#ffbf24', [.092 + Math.sin(a)*.021,.37 + Math.cos(a)*.021,.21], [.012,.032,.011],block).rotation.z = -a;
+    const head = p.worn('head');
+    for (const s of [-1, 1]) {
+      piece(head, INK, shape('rim', () => new T.TorusGeometry(0.022, 0.0016, 8, 32)), [s * 0.032, 1.626, 0.155], [0, s * 0.12, 0]);
+      piece(head, INK, shape('arm', () => new T.CylinderGeometry(0.0013, 0.0013, 0.1, 6).rotateX(Math.PI / 2)), [s * 0.068, 1.63, 0.098], [0, s * -0.24, 0]);
     }
+    piece(head, INK, shape('bridge', () => new T.CylinderGeometry(0.0014, 0.0014, 0.02, 6).rotateZ(Math.PI / 2)), [0, 1.63, 0.157]);
   }
-  if (look.hat === 3) {
-    piece(head,'#ffbf24',[0,.57,0],[.31,.065,.3]);
-    for (let i=0;i<8;i++) {
-      const a = Math.PI * i / 4;
-      piece(head,'#ffbf24',[.24*Math.cos(a),.63,.24*Math.sin(a)],[.052,.105,.052]);
-    }
-  } else if (look.hat) {
-    const goose = look.hat === 2;
-    piece(head,goose ? white : team,[0,.514,0],[.342,.19,.332]);
-    piece(head,goose ? '#ff9527' : team,[0,.476,.294],[.237,.033,.175]);
-    if (goose) for (const s of [-1,1]) piece(head,ink,[s*.089,.56,.32],[.022,.03,.016]);
+  if (look.bag) {
+    const back = p.worn('spine_03');
+    piece(back, INK, shape('pack', pack), [0, 1.04, -0.27]);
+    piece(back, team, shape('pocket', () => pack().scale(0.72, 0.42, 0.4)), [0, 1.08, -0.3]);
+    for (const s of [-1, 1]) piece(back, INK, shape(`strap${s}`, () => strap(s)));
   }
+  if (look.pin) piece(p.worn('spine_03'), GOLD, shape('star', () => {
+    const star = new T.Shape(Array.from({ length: 10 }, (_, i) => new T.Vector2(Math.sin(i * Math.PI / 5), Math.cos(i * Math.PI / 5)).multiplyScalar(i % 2 ? 0.006 : 0.014)));
+    return new T.ExtrudeGeometry(star, { depth: 0.003, bevelEnabled: false });
+  }), [0.075, 1.34, 0.135], [-0.15, 0.25, 0], 1);
 }

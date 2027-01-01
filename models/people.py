@@ -5,7 +5,7 @@ Needs two folders that are too big for this repo:
   MH_BASE   src/mpfb/data of https://github.com/makehumancommunity/mpfb2 (body mesh and skeleton)
   MH_SHAPES makehuman/data of https://github.com/makehumancommunity/makehuman (body and face shapes)
   MH_ASSETS makehuman/data with the clothes, hair and skins (MakeHuman 1.1.1, or its system assets pack)
-Textures are written next to this script in skins/, because three of them are chosen in the game.
+Textures go to skins/ as separate files, so the game loads only what someone wears. Add --textures to make them again.
 """
 import functools, json, os
 import numpy as np
@@ -51,7 +51,7 @@ def expression(units):
     return sum(shape(f"expression/units/caucasian/{n}", a) for n, a in units.items())
 
 
-SMILE = expression({"mouth-corner-puller": 0.55, "mouth-elevation": 0.1, "eye-left-slit": 0.2, "eye-right-slit": 0.2})
+SMILE = expression({"mouth-corner-puller": 1, "mouth-elevation": 0.15, "eye-left-slit": 0.35, "eye-right-slit": 0.35})
 OUCH = expression({"mouth-open": 0.5, "mouth-depression": 0.35, "eyebrows-left-down": 0.7, "eyebrows-right-down": 0.7, "eye-left-slit": 0.6, "eye-right-slit": 0.6, "nose-compression": 0.6})
 BLINK = expression({"eye-left-closure": 1, "eye-right-closure": 1})
 
@@ -109,29 +109,34 @@ def grey(path):
 def save(name, size, light, alpha=None):
     light = np.clip(light, 0, 1)
     if light.ndim == 2: light = np.repeat(light[..., None], 3, 2)
+    if alpha is not None:
+        light = np.where((alpha > 0.5)[..., None], light, light[alpha > 0.5].mean(0))  # or the paint outside the shape shows as a pale rim
     a = light if alpha is None else np.dstack([light, np.clip(alpha, 0, 1)])
-    Image.fromarray((a * 255).astype("uint8")).resize((size, size), Image.LANCZOS).save(f"{OUT}/{name}.webp", quality=82, method=6)
+    Image.fromarray((a * 255).astype("uint8")).resize((size, size), Image.LANCZOS).save(f"{OUT}/{name}.webp", quality=86, method=6, exact=True)
 
 
 def blur(a, r):
     return np.asarray(Image.fromarray((np.clip(a, 0, 1) * 255).astype("uint8")).filter(ImageFilter.GaussianBlur(r)), float) / 255
 
 
-HAIRS = {"HairShort": ("hair/short02", "short02", "short02_diffuse"), "HairSwept": ("hair/short03", "short03", "short03_diffuse"), "HairCurly": ("hair/afro01", "afro01", "afro_diffuse"),
+HAIRS = {"HairShort": ("hair/short02", "short02", "short02_diffuse"), "HairSwept": ("hair/short03", "short03", "short03_diffuse"), "HairCrop": ("hair/short04", "short04", "short04_diffuse"), "HairCurly": ("hair/afro01", "afro01", "afro_diffuse"),
          "HairBob": ("hair/bob02", "bob02", "bob02_diffuse"), "HairLong": ("hair/long01", "long01", "long01_diffuse"), "HairTail": ("hair/ponytail01", "ponytail01", "ponytail01_diffuse")}
+TEES = {"man": "male_casualsuit06", "woman": "female_casualsuit01"}
 if "--textures" in sys.argv or not os.listdir(OUT):
     for name, file in {"man-light": "young_lightskinned_male_diffuse", "man-dark": "young_darkskinned_male_diffuse", "woman-light": "young_lightskinned_female_diffuse", "woman-dark": "young_darkskinned_female_diffuse"}.items():
-        Image.open(f"{ASSETS}/skins/textures/{file}.png").convert("RGB").resize((1024, 1024), Image.LANCZOS).save(f"{OUT}/{name}.webp", quality=84, method=6)
+        Image.open(f"{ASSETS}/skins/textures/{file}.png").convert("RGB").save(f"{OUT}/{name}.webp", quality=86, method=6)
     for name, (folder, _, file) in HAIRS.items():
         lum, alpha, _ = grey(f"{folder}/{file}.png")
         middle = np.median(lum[alpha > 0.9])
-        save(name.lower(), 512, 0.62 * (lum / middle) ** 0.6, alpha)
+        save(name.lower(), 512 if name == "HairCurly" else 1024, 0.62 * (lum / middle) ** 0.8, alpha)
     lum, alpha, _ = grey("eyebrows/eyebrow001/eyebrow001.png")
-    save("brow", 256, np.full_like(lum, 0.8), alpha ** 0.7)
+    save("brow", 256, np.full_like(lum, 0.8), alpha ** 0.55)
     lum, alpha, _ = grey("eyelashes/eyelashes01/eyelashes01.png")
     save("lash", 256, np.full_like(lum, 0.1), alpha)
-    save("eye", 256, grey("eyes/materials/brown_eye.png")[2][..., :3] * [0.95, 1.05, 1.1])
-    for name, suit in {"tee": "male_casualsuit06", "sleeves": "male_casualsuit02", "jacket": "male_casualsuit05"}.items():
+    lum, _, rgb = grey("eyes/materials/brown_eye.png")
+    iris = np.ptp(rgb[..., :3], axis=2) > 0.2 * rgb[..., 0] + 0.02
+    save("eye", 256, np.where(iris[..., None], lum[..., None] * [1.9, 1.15, 0.7], rgb[..., :3]))
+    for name, suit in {"tee-man": TEES["man"], "tee-woman": TEES["woman"], "sleeves": "male_casualsuit02", "jacket": "male_casualsuit05"}.items():
         shade = grey(f"clothes/{suit}/{suit}_ao.png")[0]
         if name == "jacket":
             lum = grey(f"clothes/{suit}/{suit}_diffuse.png")[0]
@@ -146,7 +151,7 @@ if "--textures" in sys.argv or not os.listdir(OUT):
 
 
 # ---- one person ----
-def person(sex, looks, extras):
+def person(sex, looks):
     body = verts + sum(shape(p, a) for p, a in looks.items())
     top_, low = body[:13380, 1].max(), body[:13380, 1].min()
     size = HEIGHT / (top_ - low)
@@ -197,10 +202,14 @@ def person(sex, looks, extras):
         return o
 
     moods = {"Smile": SMILE, "Ouch": OUCH, "Blink": BLINK}
-    tee, sleeves, jacket = (worn(f"clothes/{s}", s) for s in ("male_casualsuit06", "male_casualsuit02", "male_casualsuit05"))
+    tee, trousers, sleeves, jacket = (worn(f"clothes/{s}", s) for s in (TEES[sex], TEES["man"], "male_casualsuit02", "male_casualsuit05"))
     shoes = worn("clothes/shoes05", "shoes05")
-    by_height = lambda suit, up: [f for g in pieces(suit["faces"], 1) if (np.mean([suit["uv"][t, 1].mean() for _, t in g]) > 0.55) == up for f in g]
-    hide = tee["hidden"] | shoes["hidden"]
+    waist = body[sorted(joints["joint-pelvis"]), 1].mean()
+    def half(suit, top):
+        """Just the shirt or just the trousers: each flat piece goes with the half of the body it mostly covers."""
+        high = suit["place"](body)[:, 1]
+        return [f for g in pieces(suit["faces"], 1) if (np.mean([high[c].mean() for c, _ in g]) > waist) == top for f in g]
+    hide = tee["hidden"] | trousers["hidden"] | shoes["hidden"]
     skin = [(f, t) for g, f, t in faces if g == "body" and not all(v in hide for v in f)]
     side = lambda f: BONES[weights[f].sum(0).argmax()]
     groups = {"Head": [], "Hands": [], "Arms": [], "Legs": []}
@@ -208,29 +217,32 @@ def person(sex, looks, extras):
         b = side(f)
         k = "Head" if b in ("head", "neck_01") or b.startswith(("spine", "clavicle")) else "Arms" if b.startswith(("upperarm", "lowerarm")) else "Legs" if b.startswith(("thigh", "calf", "foot", "ball", "pelvis")) else "Hands"
         groups[k].append((f, t))
+    # Skin well inside the short sleeves would poke through when the arm bends.
+    a, b = (body[sorted(joints[j])].mean(0) for j in ("joint-l-shoulder", "joint-l-elbow"))
+    down = lambda p: ((np.abs(p) * [1, 0, 0] + p * [0, 1, 1]) - a) @ (b - a) / ((b - a) @ (b - a))
+    cloth = tee["place"](body)[[v for v, w in enumerate(tee["weights"]) if BONES[w.argmax()].startswith("upperarm")]]
+    groups["Arms"] = [g for g in groups["Arms"] if down(body[g[0]]).mean() > down(cloth).max() - 0.14]
     m = mat("Skin", "#ffffff", 0.55)
     for k in ("Head", "Hands", "Arms"):
         add(k, m, np.asarray, weights, groups[k], uvs, moods if k == "Head" else ())
-    teeth = [(f, t) for g, f, t in faces if g in ("helper-upper-teeth", "helper-lower-teeth")]
-    add("Teeth", mat("Teeth", "#e9e4da", 0.3), np.asarray, weights, teeth, uvs, moods)
-    for name, folder, file, colour in (("Eyes", "eyes/low-poly", "low-poly", "#ffffff"), ("Brow", f"eyebrows/{extras['brow']}", extras["brow"], "#ffffff"), ("Lash", "eyelashes/eyelashes01", "eyelashes01", "#ffffff")):
+    for name, folder, file, colour in (("Eyes", "eyes/low-poly", "low-poly", "#ffffff"), ("Brow", "eyebrows/eyebrow001", "eyebrow001", "#ffffff"), ("Lash", "eyelashes/eyelashes01", "eyelashes01", "#ffffff")):
         w = worn(folder, file)
-        add(name, mat(name, colour, 0.12 if name == "Eyes" else 0.8), w["place"], w["weights"], w["faces"], w["uv"], moods)
+        lift = [0, 0, 0.02 * (name == "Brow")]  # or the skin swallows it
+        add(name, mat(name, colour, 0.12 if name == "Eyes" else 0.8), lambda p: w["place"](p) + lift, w["weights"], w["faces"], w["uv"], moods)
     for name, (folder, file, _) in HAIRS.items():
-        if name in extras["hair"]:
-            w = worn(folder, file)
-            add(name, mat(name, "#ffffff", 0.5), w["place"], w["weights"], w["faces"], w["uv"])
-    add("Tee", mat("Tee", "#ffffff", 0.9), tee["place"], tee["weights"], by_height(tee, True), tee["uv"])
-    add("Pants", mat("Pants", "#ffffff", 0.9), tee["place"], tee["weights"], by_height(tee, False), tee["uv"])
-    add("Sleeves", mat("Sleeves", "#ffffff", 0.9), sleeves["place"], sleeves["weights"], [f for f in sleeves["faces"] if sleeves["uv"][f[1], 1].mean() > 0.55 or sleeves["uv"][f[1], 0].mean() > 0.78], sleeves["uv"])
+        w = worn(folder, file)
+        add(name, mat(name, "#ffffff", 0.5), w["place"], w["weights"], w["faces"], w["uv"])
+    add("Tee", mat("Tee", "#ffffff", 0.9), tee["place"], tee["weights"], half(tee, True), tee["uv"])
+    add("Pants", mat("Pants", "#ffffff", 0.9), trousers["place"], trousers["weights"], half(trousers, False), trousers["uv"])
+    add("Sleeves", mat("Sleeves", "#ffffff", 0.9), sleeves["place"], sleeves["weights"], half(sleeves, True), sleeves["uv"])
     red = np.asarray(Image.open(f"{ASSETS}/clothes/male_casualsuit05/male_casualsuit05_diffuse.png").convert("RGB"), float)
-    def cloth(t):
+    def kind(t):
         u, v = jacket["uv"][t].mean(0)
         r, g, b = red[int((1 - v) * 2047) % 2048, int(u * 2047) % 2048]
         return "jeans" if b > r + 25 else "shirt" if r > g * 1.3 + 8 else "jacket"
     patches = {}
     for g in pieces(jacket["faces"], 1):
-        kinds = [cloth(t) for _, t in g]
+        kinds = [kind(t) for _, t in g]
         patches.setdefault("jeans" if kinds.count("jeans") > len(g) / 2 else "shirt" if kinds.count("shirt") > len(g) / 10 else "jacket", []).extend(g) # the shirt under it is striped, so only some of it reads as red
     add("Jacket", mat("Jacket", "#ffffff", 0.85), jacket["place"], jacket["weights"], patches["jacket"], jacket["uv"])
     add("Under", mat("Under", "#ffffff", 0.9), jacket["place"], jacket["weights"], patches["shirt"], jacket["uv"])
@@ -250,5 +262,5 @@ def young(sex, race, muscle):
     return looks
 
 
-person("man", young("male", {"caucasian": 0.45, "asian": 0.3, "african": 0.25}, 0.35), {"brow": "eyebrow001", "hair": ("HairShort", "HairSwept", "HairCurly")})
-person("woman", young("female", {"caucasian": 0.4, "asian": 0.35, "african": 0.25}, 0.3), {"brow": "eyebrow006", "hair": ("HairBob", "HairLong", "HairTail")})
+person("man", young("male", {"caucasian": 0.45, "asian": 0.3, "african": 0.25}, 0.35))
+person("woman", young("female", {"caucasian": 0.4, "asian": 0.35, "african": 0.25}, 0.3))

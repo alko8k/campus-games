@@ -17,7 +17,7 @@ iPhone is a hand. Small wrist movements, one hand only, sound off by default. iP
 
 ## Shared files, so say so here before changing them
 
-`motion.js` (hand tracking), `phone.js`, `screen.js`, `sync.js`, `play/`, `draw.js`, `world.js`, `models/kit.py`, `models/person.py`, `models/bay.py`, `GAMES.md` (the rules every game follows).
+`motion.js` (hand tracking), `phone.js`, `screen.js`, `sync.js`, `play/`, `draw.js`, `world.js`, `models/kit.py`, `people.js`, `models/people.py`, `models/bay.py`, `GAMES.md` (the rules every game follows).
 
 ## In progress
 
