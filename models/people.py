@@ -121,7 +121,6 @@ def blur(a, r):
 
 HAIRS = {"HairShort": ("hair/short02", "short02", "short02_diffuse"), "HairSwept": ("hair/short03", "short03", "short03_diffuse"), "HairCrop": ("hair/short04", "short04", "short04_diffuse"), "HairCurly": ("hair/afro01", "afro01", "afro_diffuse"),
          "HairBob": ("hair/bob02", "bob02", "bob02_diffuse"), "HairLong": ("hair/long01", "long01", "long01_diffuse"), "HairTail": ("hair/ponytail01", "ponytail01", "ponytail01_diffuse")}
-TEES = {"man": "male_casualsuit06", "woman": "female_casualsuit01"}
 if "--textures" in sys.argv or not os.listdir(OUT):
     for name, file in {"man-light": "young_lightskinned_male_diffuse", "man-dark": "young_darkskinned_male_diffuse", "woman-light": "young_lightskinned_female_diffuse", "woman-dark": "young_darkskinned_female_diffuse"}.items():
         Image.open(f"{ASSETS}/skins/textures/{file}.png").convert("RGB").save(f"{OUT}/{name}.webp", quality=86, method=6)
@@ -136,7 +135,7 @@ if "--textures" in sys.argv or not os.listdir(OUT):
     lum, _, rgb = grey("eyes/materials/brown_eye.png")
     iris = np.ptp(rgb[..., :3], axis=2) > 0.2 * rgb[..., 0] + 0.02
     save("eye", 256, np.where(iris[..., None], lum[..., None] * [1.9, 1.15, 0.7], rgb[..., :3]))
-    for name, suit in {"tee-man": TEES["man"], "tee-woman": TEES["woman"], "sleeves": "male_casualsuit02", "jacket": "male_casualsuit05"}.items():
+    for name, suit in {"tee": "male_casualsuit06", "sleeves": "male_casualsuit02", "jacket": "male_casualsuit05"}.items():
         shade = grey(f"clothes/{suit}/{suit}_ao.png")[0]
         if name == "jacket":
             lum = grey(f"clothes/{suit}/{suit}_diffuse.png")[0]
@@ -202,14 +201,14 @@ def person(sex, looks):
         return o
 
     moods = {"Smile": SMILE, "Ouch": OUCH, "Blink": BLINK}
-    tee, trousers, sleeves, jacket = (worn(f"clothes/{s}", s) for s in (TEES[sex], TEES["man"], "male_casualsuit02", "male_casualsuit05"))
+    tee, sleeves, jacket = (worn(f"clothes/{s}", s) for s in ("male_casualsuit06", "male_casualsuit02", "male_casualsuit05"))
     shoes = worn("clothes/shoes05", "shoes05")
     waist = body[sorted(joints["joint-pelvis"]), 1].mean()
     def half(suit, top):
         """Just the shirt or just the trousers: each flat piece goes with the half of the body it mostly covers."""
         high = suit["place"](body)[:, 1]
         return [f for g in pieces(suit["faces"], 1) if (np.mean([high[c].mean() for c, _ in g]) > waist) == top for f in g]
-    hide = tee["hidden"] | trousers["hidden"] | shoes["hidden"]
+    hide = tee["hidden"] | shoes["hidden"]
     skin = [(f, t) for g, f, t in faces if g == "body" and not all(v in hide for v in f)]
     side = lambda f: BONES[weights[f].sum(0).argmax()]
     groups = {"Head": [], "Hands": [], "Arms": [], "Legs": []}
@@ -233,7 +232,7 @@ def person(sex, looks):
         w = worn(folder, file)
         add(name, mat(name, "#ffffff", 0.5), w["place"], w["weights"], w["faces"], w["uv"])
     add("Tee", mat("Tee", "#ffffff", 0.9), tee["place"], tee["weights"], half(tee, True), tee["uv"])
-    add("Pants", mat("Pants", "#ffffff", 0.9), trousers["place"], trousers["weights"], half(trousers, False), trousers["uv"])
+    add("Pants", mat("Pants", "#ffffff", 0.9), tee["place"], tee["weights"], half(tee, False), tee["uv"])
     add("Sleeves", mat("Sleeves", "#ffffff", 0.9), sleeves["place"], sleeves["weights"], half(sleeves, True), sleeves["uv"])
     red = np.asarray(Image.open(f"{ASSETS}/clothes/male_casualsuit05/male_casualsuit05_diffuse.png").convert("RGB"), float)
     def kind(t):
