@@ -1,6 +1,6 @@
 import { newGame, swing, tick, restartPoint, receiver, height, across, BOUNCE, SERVE } from './pong-rules.js';
 import { split, scoreboard, label, INK, COLORS } from './draw.js';
-import { newScene, bay, person, eyes, model, paint, point, render, toStage } from './world.js';
+import { newScene, bay, person, eyes, model, point, render, toStage } from './world.js';
 
 export const TITLE = 'Ping pong';
 export const HOW = 'Tilt to place a shot. Swing once as the ring closes. First to 7, win by 2.';
@@ -9,7 +9,7 @@ export const PRESS = true; // in touch mode, swing on press rather than release
 const TOP = 0.76, REACH = [1.5, -1.5], RIGHT = [0.18, -0.18], WIDE = 0.5; // table height, where each player meets the ball, their paddle side, in metres, and how much of the sideways aim to show
 
 export function create(table) {
-  const { isCpu, nameOf, say, hands, views } = table, g = newGame(), swungAt = [-9, -9], stood = [0, 0]; // stood: how far along x each player has stepped, for drawing
+  const { isCpu, nameOf, say, hands, views } = table, g = newGame(), swungAt = [-9, -9], stood = [0, 0], coil = [0, 0]; // for drawing: how far along x each player has stepped, and how far back they have drawn the paddle
   let cpuAt = null, bounced = false, drawnAt = 0, shot = null, from = [0, 0]; // shot, from: the last ball drawn, and where they stood when it was hit
 
   function announceServe() {
@@ -52,7 +52,7 @@ export function create(table) {
     return t;
   });
   bay(scene, { around: true });
-  const own = views.map(s => eyes(s, people[s])), paddle = () => paint(model('pong', 'Paddle'), 'Back', '#d63a32');
+  const own = views.map(s => eyes(s, people[s])), paddle = () => model('pong', 'Paddle');
   for (const p of people) p.right.add(paddle());
   for (const e of own) e.hand.add(paddle());
   for (const [s, o] of [...people.entries(), ...own.map((e, i) => [views[i], e])]) {
@@ -66,13 +66,17 @@ export function create(table) {
   const arcOf = (s, now) => Math.sin(Math.min(1, Math.max(0, (now - swungAt[s]) / 0.32)) * Math.PI);
 
   function pose(p, s, now) {
-    const arc = arcOf(s, now);
+    const arc = arcOf(s, now), back = coil[s] * (1 - arc), turn = arc * 0.45 - back * 0.4;
     p.stand(now);
     p.root.position.x = stood[s];
-    p.body.rotation.y = p.head.rotation.y = -arc * 0.35;
-    p.head.rotation.x = 0.08;
-    p.right.position.set(-0.30 + arc * 0.22, 0.86 + arc * 0.14, 0.30 + arc * 0.24);
-    p.left.position.set(0.34, 0.74, 0.14 - arc * 0.1);
+    // Ready: feet wide, knees bent, weight forward. The hips and chest drive the stroke.
+    p.footL.position.set(0.25, 0.08, 0.1); p.footR.position.set(-0.27, 0.08, -0.12);
+    p.footL.rotation.y = 0.25; p.footR.rotation.y = -0.35;
+    p.body.position.y -= 0.13 - arc * 0.04; p.body.position.z -= 0.1;
+    p.body.rotation.set(0.36, turn, 0, 'YXZ');
+    p.head.rotation.set(0.1, turn * 0.3, 0);
+    p.right.position.set(-0.36 + arc * 0.3 - back * 0.1, 0.98 + arc * 0.3 - back * 0.06, 0.4 + arc * 0.16 - back * 0.3);
+    p.left.position.set(0.3 + arc * 0.06, 0.98, 0.34 - arc * 0.2 + back * 0.08);
     const [r, u, f] = hands[s];
     point(p.right, [r - arc * 1.1, u + 0.25, f + arc * 0.5]); // follows the real hand, plus a clear follow-through
   }
@@ -115,6 +119,7 @@ export function create(table) {
       for (const s of [0, 1]) {
         if (shot && s !== shot.from) stood[s] = from[s] + (shot.z1 * WIDE - RIGHT[s] - from[s]) * Math.min(1, p) ** 2;
         else stood[s] += ((shot ? shot.z0 * WIDE - RIGHT[s] : 0) - stood[s]) * ease;
+        coil[s] += ((shot && s !== shot.from && p < 1.2 ? Math.min(1, p) : 0) - coil[s]) * ease;
       }
       people.forEach((p, s) => pose(p, s, now));
       own.forEach((e, i) => look(e, views[i], now));

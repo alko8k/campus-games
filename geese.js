@@ -8,7 +8,30 @@ export const HOW = 'Tilt to dodge. Shoo a goose only when it is right on you. Ea
 const X = 1.25; // metres from the middle of the path to the edge of where a runner can go
 const POOL = { goose: 16, coffee: 12, puddle: 10 }; // per side, more than are ever in view
 const TILT = 0.45; // hand lean that reaches the edge of the path
-const PATCH = 1.1; // metres before the ground's pattern repeats
+const PATCH = 1.2; // metres before the ground's pattern repeats
+
+const unit = v => Math.max(0, Math.min(1, v)), ease = v => unit(v) ** 2 * (3 - 2 * unit(v));
+
+// A goose with its own bones. bend(bone, angle) nods that bone forwards from rest; spread(open, lift) works the wings, which stay folded into the body at 0.
+function goose() {
+  const root = new THREE.Group(), copy = model('geese', 'Goose'), bones = {}, hinge = {};
+  root.add(copy);
+  copy.updateMatrixWorld(true);
+  copy.traverse(o => { if (o.isBone) { bones[o.name] = o; hinge[o.name] = { rest: o.quaternion.clone(), x: new THREE.Vector3(1, 0, 0).applyQuaternion(o.getWorldQuaternion(new THREE.Quaternion()).invert()) }; } });
+  copy.traverse(o => { if (o.isSkinnedMesh) { o.bind(new THREE.Skeleton(o.skeleton.bones.map(b => bones[b.name]), o.skeleton.boneInverses), o.bindMatrix); o.frustumCulled = false; } });
+  const wings = [1, -1].map(d => {
+    const flip = new THREE.Group(), wing = model('geese', 'WingL');
+    flip.scale.x = d;
+    wing.position.set(0.1, 0.45, 0.1);
+    flip.add(wing);
+    root.add(flip);
+    return wing;
+  });
+  const turn = new THREE.Quaternion();
+  root.userData.bend = (name, angle) => { const h = hinge[`goose_${name}`]; bones[`goose_${name}`].quaternion.copy(h.rest).multiply(turn.setFromAxisAngle(h.x, angle)); };
+  root.userData.spread = (open, lift) => wings.forEach(w => { w.visible = open > 0.03; w.scale.setScalar(0.4 + 0.6 * open); w.rotation.set(0.55 * open, (1 - open) * 1.35, lift); });
+  return root;
+}
 
 export function create(table) {
   const { hands, isCpu, nameOf, say, views } = table, g = newGame((table.random() * 1e9) | 0), { route } = g;
@@ -39,14 +62,16 @@ export function create(table) {
 
   // One campus path, shared: both jog the same course. The things on the path differ per view, and each sees the other runner on the grass.
   const scene = newScene({ focus: [0, 0, -7], reach: 11 });
-  bay(scene, { deck: false, sea: -0.6, firs: [] });
-  // The ground takes its surface from the path tile's own materials: grass, paving, or sand that ends at the sea on the right.
-  const ground = {};
-  model('geese', 'Tile').traverse(o => { if (o.isMesh) ground[o.material.name] = o.material; });
-  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(300, 90), route === 0 ? ground.Grass : Object.assign(ground.Slab0.clone(), { color: new THREE.Color(route === 1 ? '#c9a27c' : '#d9b981') }));
+  bay(scene, { deck: false, sea: -0.6 });
+  // Lawn on both sides, and except in the quad a lake to the right, with a concrete edge.
+  const material = part => { let found; model('geese', part).traverse(o => { found ||= o.material; }); return found; };
+  const shore = [20, 150, 5][route];
+  const lawn = new THREE.Mesh(new THREE.PlaneGeometry(300, 90), material('Lawn'));
   lawn.geometry.attributes.uv.array.forEach((v, i, uv) => { uv[i] = v * (i % 2 ? 90 : 300) / PATCH; });
-  lawn.rotation.x = -Math.PI / 2; lawn.position.set(route === 2 ? -144.5 : 0, -0.05, -40); lawn.receiveShadow = true;
-  scene.add(lawn);
+  lawn.rotation.x = -Math.PI / 2; lawn.position.set(shore - 150, -0.05, -40); lawn.receiveShadow = true;
+  const edge = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1, 90), new THREE.MeshStandardMaterial({ color: '#c3c5c1', roughness: 0.9 }));
+  edge.position.set(shore, -0.5, -40); edge.receiveShadow = true;
+  scene.add(lawn, edge);
 
   // Scenery that scrolls towards the camera and wraps round after `length` metres.
   const scrolling = [];
@@ -57,30 +82,15 @@ export function create(table) {
     return o;
   }
   for (let k = 0; k < 10; k++) scroll(model('geese', 'Tile'), 0, k * 10, 100).traverse(o => { o.castShadow = false; });
-  const brick = new THREE.MeshStandardMaterial({ color: '#9c5540', roughness: 0.9 }), glass = new THREE.MeshStandardMaterial({ color: '#7fb0c4', roughness: 0.15 });
-  const block = new THREE.BoxGeometry(1, 1, 1);
-  for (let k = 0; k < 24; k++) for (const d of [-1, 1]) {
-    if (route === 2 && d === 1) continue; // open sea
-    if (route === 1 && k % 3 === 1) continue;
-    if (route === 1 && k % 3 === 2) { // the library's halls
-      const hall = new THREE.Group();
-      const add = (material, y, z, ...size) => {
-        const o = new THREE.Mesh(block, material);
-        o.position.set(0, y, z); o.scale.set(...size); o.castShadow = o.receiveShadow = true;
-        hall.add(o);
-      };
-      add(brick, 2.7, 0, 4, 5.4, 8);
-      for (const y of [1.5, 3.7]) for (const z of [-2.7, -0.9, 0.9, 2.7]) add(glass, y, z, 4.06, 1.3, 1.1);
-      scroll(hall, d * 7.6, k * 4, 96);
-      continue;
-    }
-    const far = k % 2, f = scroll(model('bay', 'Fir'), d * (4.4 + far * 3 + (k * 7 % 5) * 0.25), k * 4 + (d > 0 ? 2 : 0), 96, k * d);
-    f.scale.setScalar(0.75 + (k * 3 % 4) * 0.13 + far * 0.35);
+  if (route === 1) for (let k = 0; k < 4; k++) for (const d of [-1, 1]) scroll(model('geese', 'Hall'), d * 11, k * 24 + (d > 0 ? 12 : 0), 96);
+  else for (let k = 0; k < 8; k++) for (const d of [-1, 1]) {
+    if (route === 2 && d === 1) continue; // open water
+    const far = k * 7 % 5;
+    scroll(model('bay', 'Fir'), d * (9 + far * 1.6), k * 12 + (d > 0 ? 5 : 0) + far, 96, k * 2.1 * d).scale.setScalar(1.7 + (k * 3 % 4) * 0.25);
   }
   for (let k = 0; k < 6; k++) {
-    scroll(model('geese', 'Lamp'), k % 2 ? 3.1 : -3.1, k * 16 + 7, 96);
-    const d = k % 3 ? 1 : -1;
-    scroll(model('geese', 'Bench'), d * 3.5, k * 16 + 14, 96, -d * Math.PI / 2);
+    scroll(model('geese', 'Lamp'), -3.5, k * 16 + 7, 96, Math.PI / 2);
+    if (k % 2) scroll(model('geese', 'Bench'), -3.7, k * 16 + 14, 96, Math.PI / 2);
   }
 
   const others = [0, 1].map(side => {
@@ -94,15 +104,13 @@ export function create(table) {
   const own = views.map(side => {
     const only = new THREE.Group(), e = eyes(side, null, views.length > 1 ? 72 : 62), book = model('geese', 'Book');
     only.userData.only = side;
-    book.scale.setScalar(0.46);
     e.hand.add(book);
     e.root.rotation.y = Math.PI;
     const pool = {};
     for (const [type, part] of [['goose', 'Goose'], ['coffee', 'Coffee'], ['puddle', 'Puddle']]) {
       pool[type] = Array.from({ length: POOL[type] }, () => {
-        const o = model('geese', part);
+        const o = type === 'goose' ? goose() : model('geese', part);
         if (type === 'puddle') o.traverse(m => { m.castShadow = false; });
-        o.userData.parts = Object.fromEntries(['Head', 'WingL', 'WingR'].map(n => [n, o.getObjectByName(n)]));
         only.add(o);
         return o;
       });
@@ -121,24 +129,24 @@ export function create(table) {
   function runner(side, now) {
     const me = others[side], { p, t, hurt, tilt, step, skid, wave, hop } = stride(side), [r, u, f] = hands[side], swayed = Math.sin(step);
     me.stand(now);
-    me.root.position.set((side ? 2.2 : -2.2) + p.x * 0.35, Math.abs(Math.cos(step)) * 0.09 + hop, -5.5);
-    me.root.rotation.set(-hop * 0.4, Math.PI + skid * 0.4, tilt * 0.45 + skid * 0.26 + hop * 0.8); // facing away, leaning into the turn
-    me.head.scale.set(1 + hop * 0.4, 1 - hop * 0.32, 1 + hop * 0.3);
+    me.root.position.set((side ? 2.3 : -2.3) + p.x * 0.35, Math.abs(Math.cos(step)) * 0.05 + hop * 0.4, -5.5);
+    me.root.rotation.set(0, Math.PI + skid * 0.25, tilt * 0.25 + skid * 0.12 + hop * 0.35); // facing away, leaning into the turn
     me.root.visible = !(t < p.safe && Math.floor(now * 12) % 3 === 0);
-    me.body.rotation.x = 0.14;
-    me.head.position.z += 0.09;
+    // A jog: each foot swings through low, pushes off behind and lifts its heel, with the arms bent and swinging against the legs.
+    me.body.position.y -= 0.05;
+    me.body.rotation.set(0.16 + hop * 0.5, swayed * 0.16, 0);
     for (const [foot, d] of [[me.footL, 1], [me.footR, -1]]) {
-      foot.position.z += d * swayed * 0.2;
-      foot.position.y += Math.max(0, d * Math.cos(step)) * 0.22;
-      foot.rotation.x = -d * swayed * 0.55;
+      const ahead = d * swayed, lift = Math.max(0, d * Math.cos(step));
+      foot.position.set(d * 0.08, 0.08 + lift * 0.24 + Math.max(0, -ahead) * 0.16, ahead * 0.34 - 0.06);
+      foot.rotation.x = Math.max(0, -ahead) * 0.9 - Math.max(0, ahead) * 0.25 + lift * 0.3;
     }
-    me.left.position.set(0.44, 0.82 - swayed * 0.05 + hop * 1.8 + Math.abs(skid) * 0.44, 0.05 - swayed * 0.24);
-    me.right.position.set(-0.47 - wave * 0.2, 1.02 + wave * 0.32 + hop * 1.1, 0.12 + wave * 0.2);
+    me.left.position.set(0.25 + Math.abs(skid) * 0.25 + hop * 0.5, 1.1 - swayed * 0.07 + hop * 0.8, 0.16 - swayed * 0.2);
+    me.right.position.set(-0.3 - wave * 0.16, 1.12 + swayed * 0.05 + wave * 0.36 + hop * 0.6, 0.26 + swayed * 0.12 + wave * 0.18);
     point(me.right, [r * 1.5, u + 0.1, f * 0.6]);
-    me.right.rotateZ(Math.sin(wave * 6) * 1.2);
+    me.right.rotateZ(Math.sin(wave * 6) * 0.9);
     // After a hit, look back over the shoulder so the face shows.
     const look = hurt < 1.1 ? Math.min(1, hurt * 7, (1.1 - hurt) * 5) : 0;
-    me.head.rotation.y += look * 2.7;
+    me.head.rotation.y += look * 1.1; me.body.rotation.y += look * 0.5;
     me.face(look || skid ? 'ouch' : 'smile');
   }
 
@@ -149,8 +157,8 @@ export function create(table) {
     e.cam.position.set(Math.sin(step) * 0.02, 1.65 + jolt, 0);
     e.cam.rotation.x = -0.22 - jolt;
     e.cam.rotation.z = -tilt * 0.12 + skid * 0.07;
-    e.hold([-0.34 + wave * 0.3, 1.12 + wave * 0.28 + Math.sin(step) * 0.025, 0.62 + wave * 0.2], [r * 1.5, u + 0.1, f * 0.6]);
-    e.hand.rotateZ(Math.sin(wave * 6) * 1.2);
+    e.hold([-0.4 + wave * 0.3, 1.12 + wave * 0.28 + Math.sin(step) * 0.025, 0.62 + wave * 0.2], [r * 1.5, u + 0.1, f * 0.6]);
+    e.hand.rotateZ(Math.sin(wave * 6) * 0.9);
   }
 
   function course({ side, pool }, now) {
@@ -164,21 +172,23 @@ export function create(table) {
       used[item.type]++;
       o.visible = true;
       o.position.set(item.x * X, 0, -ahead);
-      if (item.type === 'puddle') return o.position.y = 0.005;
-      if (item.type === 'coffee') { o.position.y = 0.22 + Math.sin(now * 5 + i) * 0.08; o.scale.setScalar(item.boost ? 1.8 : 1.3); o.rotation.set(0, now * 2 + i, 0.12); return; }
-      const { Head, WingL, WingR } = o.userData.parts, angry = ahead < 14;
-      let flap = 0.1 + Math.max(0, Math.sin(now * (angry ? 13 : 6) + i)) * (angry ? 1 : 0.25);
-      o.rotation.set(0, -item.x * 0.2, Math.sin(now * 8 + i) * 0.09);
-      o.scale.setScalar(item.giant ? 2.05 : 1.18);
-      Head.rotation.x = angry ? Math.max(0, Math.sin(now * 7 + i * 2)) ** 3 * 0.55 : 0;
+      if (item.type === 'puddle') return o.position.y = 0.001;
+      if (item.type === 'coffee') { o.position.y = 0.3 + Math.sin(now * 2.5 + i) * 0.04; o.scale.setScalar(item.boost ? 1.7 : 1.25); o.rotation.set(0.15, now + i, 0); return; }
+      // It walks at you, then lowers its neck, opens its wings and hisses. A shoo sends it off over the grass.
+      const { bend, spread } = o.userData, gait = Math.sin(now * 6 + i), near = ease((15 - ahead) / 6), beat = Math.sin(now * 9 + i);
+      o.scale.setScalar(item.giant ? 1.95 : 1.2);
+      o.rotation.set(0, -item.x * 0.2, gait * 0.05);
+      let open = near * 0.85, lift = 0.25 + beat * 0.28 * near, low = near * (0.75 + 0.12 * beat), legs = gait * 0.4;
       if (shooed !== null) {
-        const away = item.x < p.x ? -1 : 1;
-        o.position.set(item.x * X + away * shooed * 4.5, shooed * 4.2, -(distance(item.at) - distance(gone.t)) - shooed * 3);
-        o.rotation.set(-shooed * 3, shooed * 11 * away, -shooed * 5 * away);
-        flap = 0.9 + Math.sin(now * 30) * 0.8;
-      }
-      WingL.rotation.set(0, -flap * 0.7, flap);
-      WingR.rotation.set(0, flap * 0.7, -flap);
+        const away = item.x < p.x ? -1 : 1, go = ease(shooed * 5);
+        o.position.set(item.x * X + away * shooed * 4.5, shooed * 2.8, -(distance(item.at) - distance(gone.t)) - shooed * 3);
+        o.rotation.set(-0.35 * go, away * go * 2.1, 0);
+        open = Math.max(open, go); lift = 0.15 + Math.sin(now * 24) * 0.75; low = 0.5; legs = 0;
+        bend('L_Thigh', go * 0.9); bend('R_Thigh', go * 0.9);
+      } else { bend('L_Thigh', legs); bend('R_Thigh', -legs); }
+      bend('Neck', low * 0.5); bend('Neck1', low * 0.75); bend('Neck2', -low * 0.15); bend('Head', -low * 0.95 + (1 - near) * gait * 0.06);
+      bend('Mouth', near * 0.3);
+      spread(open, lift);
     });
     for (const type in pool) for (let k = used[type]; k < POOL[type]; k++) pool[type][k].visible = false;
   }
@@ -201,7 +211,7 @@ export function create(table) {
     g.items.forEach((o, i) => {
       const soon = o.at - t, ahead = distance(o.at) - run;
       if (p.gone.has(i) || soon <= 0) return;
-      if (o.type === 'goose' && soon < 1.4 && ahead > 1.5 && (now * 2 + i) % 2 < 1.2) pin(o.giant ? 'Giant! +4' : 'Honk!', [o.x * X, o.giant ? 2.9 : 1.75, -ahead], 34);
+      if (o.type === 'goose' && soon < 1.4 && ahead > 1.5 && (now * 2 + i) % 2 < 1.2) pin(o.giant ? 'Giant! +4' : 'Honk!', [o.x * X, o.giant ? 2.1 : 1.35, -ahead], 34);
       if (o.type === 'coffee' && soon < 2 && ahead > 2) pin(o.boost === 'shield' ? 'Shield +1' : o.boost ? 'Refill +1' : '+1', [o.x * X, 1.15, -ahead], 30);
     });
     if (t < p.slow) pin('Splash! Slow feet', [p.x * X, 0.4, -2.6], 30);

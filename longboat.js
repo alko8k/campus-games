@@ -1,14 +1,17 @@
 import { newRace, start, stroke, tick, BREAKERS, SPRINT, GOAL, LIMIT, LAG } from './longboat-rules.js';
 import { split, text, label, plate, meter, COLORS, INK } from './draw.js';
-import { THREE, newScene, bay, person, eyes, model, paint, point, render } from './world.js';
+import { THREE, newScene, bay, person, eyes, model, paint, render } from './world.js';
+import { SHIRTS } from './people.js';
 
 export const TITLE = 'Longboat race';
 export const HOW = 'Flick right on the drum beat. Off beat drags the boat, and the drum speeds up.';
 export const PRESS = true;
 
-const Z = [-1.5, 1.5], SEATS = [-1.95, -0.85, 0.3, 1.45]; // yellow takes the left lane; each player is the stern paddler
-const beam = x => 0.03 + 0.56 * Math.max(0, 1 - (Math.abs(x) / 3) ** 2.4) ** 0.75; // hull half-width, as in longboat.py
-const STROKE = 0.55, AXIS = new THREE.Vector3(1, 0, 0), swept = new THREE.Quaternion();
+const Z = [-1.5, 1.5], SEATS = [-1.95, -0.85, 0.3, 1.45]; // blue takes the left lane; each player is the stern paddler
+const beam = x => 0.012 + 0.44 * Math.max(0, 1 - (Math.abs(x) / 3) ** 2.4) ** 0.75; // hull half-width, as in longboat.py
+const STROKE = 0.55, GRIP = 0.56; // seconds a stroke takes, and how far the paddle's top grip is from the lower hand
+const ease = v => { const k = Math.max(0, Math.min(1, v)); return k * k * (3 - 2 * k); };
+const across = { '-1': new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2), 1: new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI / 2) }; // turns the top hand over the grip
 const wrap = (v, span) => ((v % span) + span) % span - span / 2;
 const WORDS = { perfect: 'Perfect', good: 'Good', off: 'Off beat' };
 
@@ -43,13 +46,13 @@ export function create(table) {
   }
 
   const scene = newScene({ focus: [0, 0, 0], reach: 13 });
-  bay(scene, { deck: false, sea: 0, firs: [], turn: -Math.PI / 2 }); // mountains ahead
+  bay(scene, { deck: false, sea: 0, turn: -Math.PI / 2 }); // mountains ahead
   const add = (o, x = 0, y = 0, z = 0) => { o.position.set(x, y, z); scene.add(o); return o; };
   const noShadow = o => (o.traverse(c => { c.castShadow = false; }), o);
 
   // Rain for the squall half way.
-  const rain = new THREE.MeshBasicMaterial({ color: '#c7e5ff', transparent: true }), streak = new THREE.Object3D();
-  const squall = add(new THREE.InstancedMesh(new THREE.CylinderGeometry(0.009, 0.009, 0.36, 4), rain, 900));
+  const rain = new THREE.MeshBasicMaterial({ color: '#dfe6ea', transparent: true }), streak = new THREE.Object3D();
+  const squall = add(new THREE.InstancedMesh(new THREE.CylinderGeometry(0.004, 0.004, 0.3, 4), rain, 900));
   for (let i = 0; i < squall.count; i++) {
     streak.position.set((i * 13.71) % 26 - 6, (i * 3.83) % 12, (i * 7.66) % 14 - 7);
     streak.rotation.z = -0.32;
@@ -61,125 +64,147 @@ export function create(table) {
     const hull = add(new THREE.Group(), 0, 0, Z[s]);
     hull.add(paint(model('longboat', 'Canoe'), 'Trim', COLORS[s]));
     const drum = model('longboat', 'Drum');
-    drum.position.set(2.25, 0.14, 0);
+    drum.position.set(2.2, 0.1, 0);
     hull.add(drum);
     const crew = SEATS.map((at, i) => {
       const p = person((s + i) % 2), paddle = paint(model('longboat', 'Paddle'), 'Trim', COLORS[s]);
-      paint(p.root, 'Shirt', COLORS[s]);
-      p.footL.visible = p.footR.visible = false;
-      for (const part of [p.left, p.right, paddle]) noShadow(part);
-      p.root.position.set(at, -0.14, 0);
+      // Both bodies take turns in each crew, all in the boat's colour. Small parts cast no shadow, as there are eight people.
+      p.root.traverse(o => {
+        if (!o.isMesh) return;
+        o.castShadow = /^(Head|Tee|Sleeves|Jacket|Pants)$/.test(o.name);
+        if (/^(Eyes|Brow|Lash)$/.test(o.name)) o.userData.only = 1 - s; // you sit behind your own crew
+        if (o.material.color.getHexString() === SHIRTS[1 - s].slice(1)) {
+          const cloth = o.material, mine = cloth.clone();
+          mine.color.set(SHIRTS[s]);
+          Object.defineProperty(mine, 'visible', { get: () => cloth.visible }); // both wait for the same picture
+          o.material = mine;
+        }
+      });
+      p.root.position.set(at, 0, 0);
       p.root.rotation.y = Math.PI / 2; // facing the way the boat travels
-      paddle.scale.setScalar(0.88);
-      p.right.add(paddle);
+      const k = i % 2 ? 1 : -1, low = k < 0 ? p.right : p.left, top = k < 0 ? p.left : p.right; // they paddle on alternate sides
+      low.add(paddle);
+      top.add(new THREE.Group()); // closes that hand round the grip
       hull.add(p.root);
-      return p;
+      return { p, k, low, top, at };
     });
     let own = null;
     if (views.includes(s)) {
-      own = eyes(s, crew[0], views.length > 1 ? 80 : 68);
+      own = eyes(s, crew[0].p, views.length > 1 ? 80 : 68);
       const held = paint(model('longboat', 'Paddle'), 'Trim', COLORS[s]);
-      held.scale.setScalar(0.88);
+      held.traverse(o => { if (o.material?.name === 'OakGrip') o.visible = false; }); // your other hand, which would cover it, is not drawn
       own.hand.add(held);
-      own.root.position.set(SEATS[0], -0.14, 0);
+      own.root.position.set(SEATS[0] + 0.3, -0.35, 0); // so that the shoulder is where a sitting person has it
       own.root.rotation.y = Math.PI / 2;
-      own.cam.position.set(0, 2.05, -0.35);
-      own.cam.rotation.x = -0.3;
+      own.cam.position.set(0, 1.8, -0.25);
+      own.cam.rotation.x = -0.2;
       hull.add(own.root);
     }
     return { hull, drum, crew, own };
   });
 
-  // Foam trails behind each stern, and droplets for a missed beat.
-  const foams = [0, 1].map(() => Array.from({ length: 14 }, () => {
-    const f = noShadow(model('longboat', 'Foam'));
-    f.traverse(o => { if (o.isMesh) o.material = Object.assign(o.material.clone(), { transparent: true, opacity: 0.75, depthWrite: false }); });
-    return add(f);
-  }));
+  // Churned water behind each stern: soft patches of white that spread and fade.
+  const size = 64, cloud = new Uint8Array(size * size * 4).fill(255);
+  for (let i = 0; i < size * size; i++) {
+    const x = i % size / size * 2 - 1, y = Math.floor(i / size) / size * 2 - 1, lumps = Array.from({ length: 12 }, (_, k) => Math.sin((x * Math.cos(k * 2.4) + y * Math.sin(k * 2.4)) * (5 + k * 2) + k * k)).reduce((a, b) => a + b) / 3.5;
+    cloud[i * 4 + 3] = 255 * ease(1 - Math.hypot(x, y)) * ease(0.55 + 0.5 * lumps);
+  }
+  const churn = Object.assign(new THREE.DataTexture(cloud, size, size), { magFilter: THREE.LinearFilter, needsUpdate: true }), patch = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const foams = [0, 1].map(() => Array.from({ length: 16 }, () => add(new THREE.Mesh(patch, new THREE.MeshStandardMaterial({ map: churn, transparent: true, depthWrite: false, roughness: 0.9 })))));
   const drops = [0, 1].map(() => Array.from({ length: 24 }, () => add(noShadow(model('longboat', 'Drop')))));
   const buoys = Array.from({ length: 10 }, () => add(model('longboat', 'Buoy')));
-  // Each boat's next wave: a swell across its lane with a foaming crest.
-  const swell = new THREE.CylinderGeometry(0.5, 0.5, 2.95, 24).rotateX(Math.PI / 2), sea = new THREE.MeshStandardMaterial({ color: '#2c86a8', roughness: 0.2 });
+  // Each boat's next wave, with white water on its crest and down its face.
+  const white = new THREE.MeshStandardMaterial({ map: churn, transparent: true, depthWrite: false, roughness: 0.9 });
   const waves = Z.map(z => {
     const wave = add(new THREE.Group(), 0, 0, z);
-    wave.add(new THREE.Mesh(swell, sea));
-    for (let i = 0; i < 16; i++) {
-      const foam = noShadow(model('longboat', 'Foam'));
-      foam.position.set(-0.12 - (i % 2) * 0.2, 0.5 - (i % 2) * 0.05, (i - 7.5) * 0.19);
-      wave.add(foam);
+    wave.add(model('longboat', 'Wave'));
+    for (let i = 0; i < 27; i++) {
+      const o = new THREE.Mesh(patch, white), row = i % 3, across = (i / 26 - 0.5) * 2.5, low = 1 - (Math.abs(across) / 1.55) ** 4;
+      o.position.set([-0.02, -0.26, -0.46][row] - 0.14 * Math.sin(-across * 2.1), [0.55, 0.37, 0.12][row] * low + 0.02, across);
+      o.rotation.set(0, i * 2.4, [0.15, 0.95, 0.5][row], 'ZYX');
+      o.scale.setScalar(0.75);
+      wave.add(o);
     }
     return wave;
   });
   const arch = add(model('longboat', 'Arch'));
-  // Low islands with firs, far enough back to drift past slowly.
-  const islands = [[0, -27, 1], [21, -45, 1.4], [44, -31, 0.8], [63, -55, 1.7], [86, -36, 1.1], [108, -48, 1.3]].map(([at, z, size]) => {
+  // Low rocks, far enough back to drift past slowly.
+  const islands = [[0, -27, 2], [21, -45, 3.2], [44, -31, 1.6], [63, -55, 3.6], [86, -36, 2.4], [108, -48, 2.8]].map(([at, z, size]) => {
     const isle = new THREE.Group();
-    isle.add(model('longboat', 'Island'));
-    for (const [dx, dz, k] of [[-1.3, 0.2, 0.8], [0.1, -0.5, 1.15], [1.4, 0.3, 0.65]]) {
-      const fir = model('bay', 'Fir');
-      fir.position.set(dx, 0.5, dz); fir.scale.setScalar(k); fir.rotation.y = at + dx;
-      isle.add(fir);
+    for (const [dx, dz, k] of [[0, 0, 1], [0.8, 0.25, 0.6], [-0.75, 0.1, 0.45]]) {
+      const rock = model('bay', 'Rock');
+      rock.position.set(dx, -0.08, dz); rock.scale.set(k * 1.5, k * 0.8, k); rock.rotation.y = at + dx * 5;
+      isle.add(rock);
     }
     isle.scale.setScalar(size);
     noShadow(isle);
     add(isle, 0, 0, at % 2 ? -z : z); // some on each side
     return { isle, at };
   });
+  // Puts a paddle in two hands. k: -1 paddles on the right, 1 on the left. p runs through a stroke: reach, pull back in the water, lift out.
+  // Between strokes the blade hangs ready over the water, and the phone moves it. Returns how far forward the blade is.
+  function stroking(low, top, k, width, p, on, hand, tall, reach = 0.72, sweep = 1.3) {
+    const pull = ease(p / 0.6), back = ease((p - 0.6) / 0.4), wet = on * ease(p / 0.14) * (1 - ease((p - 0.5) / 0.2));
+    const swing = reach - (pull - back) * sweep * on + (hand[2] - 0.7) * 0.5 * (1 - on), tilt = k * (0.3 + 0.2 * (1 - wet)) + hand[0] * 0.5 * (1 - on);
+    low.rotation.set(Math.PI - swing, 0, tilt, 'ZYX');
+    low.position.set(k * (width + 0.07), tall + (1 - wet) * 0.13 + (hand[1] - 0.6) * 0.12 * (1 - on), 0.3 + swing * 0.36);
+    if (top) {
+      top.position.set(0, -GRIP, 0).applyQuaternion(low.quaternion).add(low.position);
+      top.quaternion.copy(low.quaternion).multiply(across[k]);
+    }
+    return swing;
+  }
   // A boat's place on screen: big gaps are squeezed so the rival stays alongside.
   const place = d => 1.4 * Math.tanh((d - (g.boats[0].d + g.boats[1].d) / 2) / 2.5);
 
   function boat(s, now) {
     const { hull, drum, crew, own } = boats[s], v = g.boats[s].v, since = now - paddled[s], p = since / STROKE;
-    const stroking = p >= 0 && p < 1, dip = stroking ? Math.sin(p * Math.PI) : 0;
-    // Weight of the stroke pose over the live phone pose: in quickly, out gently.
-    const w = stroking ? Math.min(1, p * 6, (1 - p) * 3) : 0;
+    const on = p >= 0 && p < 1 ? Math.min(1, p * 8, (1 - p) * 5) : 0; // the stroke takes over from the live phone quickly, and lets go gently
     const surge = rated[s]?.r !== 'off' && since < 0.7 ? Math.sin(since / 0.7 * Math.PI) * 0.3 : 0;
     const b = g.boats[s], gap = BREAKERS[b.breaker] - b.d;
     waves[s].visible = gap <= 16;
-    waves[s].position.set(place(b.d) + 3 + gap, 0.07 * Math.sin(now * 7) - 0.08, Z[s]);
+    waves[s].position.set(place(b.d) + 3 + gap, 0.03 * Math.sin(now * 5) - 0.02, Z[s]);
     const at = place(b.d) + surge;
     hull.position.set(at, Math.sin(now * 2.3 + s * 2) * 0.035, Z[s]);
     hull.rotation.z = Math.sin(now * 1.7 + s * 3) * 0.012 + surge * 0.1; // bow lifts on a good stroke
     if (b.clear) hull.rotation.z += 0.1 * (1 - gap / 5);
     hull.rotation.x = Math.sin(now * 1.9 + s) * (0.02 + rain.opacity * 0.075);
-    swept.setFromAxisAngle(AXIS, 1.85 + 1.9 * Math.min(1, Math.max(0, (p - 0.1) / 0.8))); // blade forward, down, then back
     const beat = Math.max(0, 1 - (now - (g.beats[drummed - 1] ?? -9)) / 0.18);
-    drum.scale.set(1 + beat * 0.18, 1 - beat * 0.22, 1 + beat * 0.18);
-    crew.forEach((q, i) => {
+    drum.scale.setScalar(1 + beat * 0.14);
+    crew.forEach(({ p: q, k, low, top, at: seat }, i) => {
       q.stand(now + i * 0.4);
       q.face(now - splashed[s] < 0.7 ? 'ouch' : 'smile');
-      q.body.rotation.x = 0.08 + dip * 0.3;
-      q.head.position.z += dip * 0.14;
-      q.head.position.y -= dip * 0.04;
-      q.right.position.set(-(beam(SEATS[i]) + 0.13), 0.9 + dip * 0.06, 0.34 + (stroking ? 0.22 - p * 0.5 : 0));
-      q.left.position.set(-0.12 - dip * 0.2, 0.86 + dip * 0.1, 0.34 + dip * 0.1);
-      point(q.right, hands[s]);
-      q.right.quaternion.slerp(swept, w);
+      const swing = stroking(low, top, k, beam(seat), p, on, hands[s], 0.47);
+      // Sitting on the thwart, feet braced ahead, turning from the hips to reach.
+      q.body.position.set(0, 0.4, 0);
+      q.body.rotation.set(0.24 + swing * 0.3, -k * swing * 0.4, -k * 0.1, 'YXZ');
+      q.head.rotation.set(0.08, 0, 0);
+      q.footL.position.set(0.1, 0.18, 0.62 + i * 0.01); q.footR.position.set(-0.1, 0.18, 0.58);
+      q.footL.rotation.x = q.footR.rotation.x = -0.35;
     });
-    if (own) {
-      own.hold([-0.45, 1.25 + dip * 0.06, 0.75 + (stroking ? 0.2 - p * 0.4 : 0)], [hands[s][0], hands[s][1], hands[s][2] * 0.6]);
-      own.hand.quaternion.slerp(swept.setFromAxisAngle(AXIS, 1.85 + Math.min(1, Math.max(0, (p - 0.1) / 0.8))), w); // a shorter sweep, clear of the face
-    }
+    if (own) stroking(own.hand, null, -1, beam(SEATS[0]) + 0.1, p, on, hands[s], 1.02, 1.15, 0.35); // a shorter sweep, clear of the face
     // Wake: puffs are born at the stern and spread as they fall behind.
     foams[s].forEach((f, i) => {
       const age = (g.boats[s].d * 0.22 + now * 0.25 + i / foams[s].length) % 1, side = i % 2 ? 1 : -1;
       f.visible = v > 0.2;
-      f.position.set(at - 2.6 - age * (1.5 + Math.min(v, 5)), 0.02, Z[s] + side * (0.15 + age * 0.9));
-      f.scale.setScalar((1.5 - age) * Math.min(1, v / 2.5));
+      f.position.set(at - 2.75 - age * (1.5 + Math.min(v, 5)), 0.012 + i * 0.001, Z[s] + side * (0.1 + age * 0.75));
+      f.scale.set(1.4 + age * 1.6, 1, 0.5 + age * 0.9);
+      f.rotation.y = i * 2.4;
+      f.material.opacity = (1 - age) * Math.min(1, age * 8) * Math.min(1, v / 2.5) * 0.7;
     });
     const sp = (now - splashed[s]) / 0.7;
     drops[s].forEach((o, i) => {
       o.visible = sp >= 0 && sp < 1;
       const k = (i * 0.618) % 1, side = i % 4 ? 1 : -1;
       o.position.set(at + SEATS[i % 4] + 0.5 + (k - 0.5) * 2.4 * sp, Math.sin(sp * Math.PI) * (0.5 + k * 1.1), Z[s] + side * (0.75 + sp * (0.3 + k * 0.6)));
-      o.scale.setScalar(1.1 - sp * 0.7);
+      o.scale.setScalar(1.6 - sp * 0.9);
     });
   }
 
   function world(now) {
     const ds = g.boats.map(b => b.d), travelled = (ds[0] + ds[1]) / 2, lead = Math.max(...ds);
     const storm = Math.max(0, Math.min(1, (lead - 28) / 10, (78 - lead) / 10));
-    scene.fog.far = 280 - storm * 200;
+    scene.fog.far = 420 - storm * 220;
     rain.opacity = storm * 0.66;
     squall.visible = storm > 0;
     squall.position.y = -(now * 8 % 4);

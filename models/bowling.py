@@ -1,122 +1,75 @@
-"""Outdoor bowling lane, pin, ball, pin canopy and ball return. Blender +Y runs down the lane, away from the bowler."""
+"""One bowling lane set into a concrete floor, a match pin and ball, and a ball return. Blender +Y runs down the lane, away from the bowler.
+The lane is wider and much shorter than a real one, because the rules aim across twice the width of the pins. bowling.js uses the same numbers."""
 from kit import *
 
-LY, END = 0.08, 4.2  # lane surface height, and where the front pin stands (bowling.js uses the same)
+HALF, END, GUTTER = 0.8, 6.0, 0.24  # half the lane's width, where the front pin stands, and each gutter's width
+white, steel, ink = mat("PinWhite", WHITE, 0.22), mat("Steel", STEEL, 0.45, 0.3), mat("Ink", INK, 0.5)
 
-
-def glow(name, color):
-    m = mat(name, color, 0.3)
-    p = m.node_tree.nodes["Principled BSDF"]
-    p.inputs["Emission Color"].default_value = p.inputs["Base Color"].default_value
-    p.inputs["Emission Strength"].default_value = 0.9
-    return m
-
-
-white, red, ink = mat("PinWhite", WHITE, 0.25), mat("PinRed", RED, 0.3), mat("Ink", INK, 0.4)
-
-# ---- pin ---- 0.52 tall, origin at its base
-profile = [(0, 0), (0.048, 0), (0.058, 0.012), (0.074, 0.06), (0.087, 0.12), (0.088, 0.165), (0.080, 0.22), (0.062, 0.275), (0.043, 0.32),
-           (0.035, 0.345), (0.0345, 0.36), (0.035, 0.375), (0.036, 0.385), (0.038, 0.40), (0.041, 0.42), (0.049, 0.45), (0.052, 0.475), (0.046, 0.50), (0.030, 0.516), (0, 0.522)]
-pin = lathe("Pin", white, profile, sides=28)
-pin.data.materials.append(red)
+# ---- pin ---- 0.381 m tall, origin at its base
+shape = [(0.0258, 0), (0.0359, 0.019), (0.0496, 0.057), (0.0572, 0.086), (0.0605, 0.114), (0.0579, 0.149), (0.0467, 0.184), (0.0314, 0.219), (0.0250, 0.238),
+         (0.0228, 0.254), (0.0237, 0.273), (0.0280, 0.298), (0.0323, 0.343), (0.0277, 0.362), (0.0165, 0.376), (0, 0.381)]
+profile = [(0, 0)]
+for i in range(len(shape) - 1):  # smooth between the measured points
+    p, a, b, n = (Vector(shape[max(0, min(len(shape) - 1, i + k))]) for k in (-1, 0, 1, 2))
+    for t in (0, 0.5):
+        profile.append(tuple(0.5 * (2 * a + (b - p) * t + (2 * p - 5 * a + 4 * b - n) * t * t + (3 * a - p - 3 * b + n) * t ** 3)))
+pin = lathe("Pin", white, profile + [(0, 0.381)], sides=32)
+pin.data.materials.append(mat("PinBand", STEEL, 0.4))
 for f in pin.data.polygons:
-    z = f.center.z
-    if 0.33 < z < 0.36 or 0.375 < z < 0.40:
+    if 0.262 < f.center.z < 0.272:
         f.material_index = 1
 
-# ---- ball ---- radius 0.15, origin at the centre, with three finger holes
-R = 0.15
-skin = mat("BallColor", "#ffc53d", 0.18)
-parts = [ball("shell", skin, size=R, detail=24)]
-for dx, dz in [(-0.22, 0.62), (0.22, 0.62), (0.0, 0.24)]:
-    d = Vector((dx, -0.75, dz)).normalized()
-    turn = d.to_track_quat("Z", "Y").to_euler()
-    parts.append(ball("hole", ink, d * (R * 0.985), (0.023, 0.023, 0.007), rot=turn, detail=16))
-    side = d.orthogonal().normalized()
-    other = d.cross(side)
-    rim = [d * (R * 0.995) + (side * math.cos(a) + other * math.sin(a)) * 0.025 for a in [i * math.tau / 18 for i in range(18)]]
-    parts.append(tube("rim", ink, rim, 0.004, closed=True))
+# ---- ball ---- radius 0.108, origin at the centre, with three finger holes
+R = 0.108
+parts = [ball("shell", mat("BallColor", "#1b2433", 0.08), size=R, detail=48)]
+for dx, dz, r in [(-0.13, 0.55, 0.0125), (0.13, 0.55, 0.0125), (0.0, 0.0, 0.0145)]:
+    d = Vector((dx, -0.8, dz)).normalized()
+    parts.append(cyl("hole", ink, d * (R - 0.0006), r, 0.003, rot=d.to_track_quat("Z", "Y").to_euler(), round=0, sides=24))
 join("Ball", *parts)
 
-# ---- lane on its pier ----
-maple, maple2, gutter, rail, trim = mat("Maple", "#f0c682", 0.16), mat("Maple2", "#e2ae68", 0.16), mat("Gutter", "#22324a", 0.55), mat("Rail", "#1f7f8c", 0.35), mat("Trim", WHITE, 0.4)
-plank, plank2, post, arrow = mat("Plank", "#b98556", 0.8), mat("Plank2", "#a8744a", 0.8), mat("Post", DARKWOOD, 0.9), mat("Arrow", "#c8503a", 0.4)
-parts = []
-y = -3.6
-i = 0
-while y < END + 1.9:
-    parts.append(box("plank", plank if i % 3 else plank2, (0, y, -0.05), (5.4, 0.29, 0.1), round=0.012, steps=1))
-    y += 0.3
-    i += 1
-for x in (-2.55, 2.55):
-    for py in (-3.2, -0.6, 2.0, 4.6, 5.9):
-        parts += [cyl("pile", post, (x, py, -0.4), 0.09, 1.0, sides=10, round=0), cyl("cap", trim, (x, py, 0.11), 0.11, 0.06, sides=14)]
-HALF, BACK, FRONT = 0.97, END + 1.15, -2.6
-n = 15
-w = HALF * 2 / n
-for k in range(n):
-    parts.append(box("board", maple if k % 2 else maple2, (-HALF + w * (k + 0.5), (BACK + FRONT) / 2, LY / 2), (w - 0.006, BACK - FRONT, LY), round=0, steps=1))
-parts.append(box("seam", post, (0, (BACK + FRONT) / 2, LY / 2 - 0.004), (HALF * 2, BACK - FRONT, LY - 0.012), round=0))
-parts.append(box("foul", arrow, (0, 0, LY), (HALF * 2, 0.035, 0.004), round=0))
+# ---- lane ---- its top is at height zero, level with the floor
+oak, dark, gutter, black = [mat("Oak0", OAK), mat("Oak1", "#c4a87f")], mat("Mark", "#3d3328", 0.5), mat("GutterSteel", "#3b4147", 0.5, 0.2), mat("Pit", "#0d0f11", 0.9)
+concrete, approach = mat("Concrete", CONCRETE), [mat("OakFloor2", "#c0a37a"), mat("OakFloor3", "#b99c73")]
+BACK, NEAR, FAR, SIDE = END + 0.85, -4.6, 8.4, 4.6
+EDGE = HALF + GUTTER
+n = 28
+w = 2 * HALF / n
+parts = [box("board", oak[(k * 5 // 3) % 2], (-HALF + w * (k + 0.5), BACK / 2, -0.03), (w - 0.0015, BACK, 0.06), round=0) for k in range(n)]
+parts += [box("plank", approach[(k * 5 // 3) % 2], (-1.995 + 0.07 * (k + 0.5), NEAR / 2, -0.03), (0.0685, -NEAR, 0.06), round=0) for k in range(57)]
+parts.append(box("foul", dark, (0, 0.01, 0.0005), (2 * HALF, 0.02, 0.001), round=0))
 for k in range(-3, 4):
-    x, y = k * 0.22, 1.85 - abs(k) * 0.17
-    parts.append(slab("arrow", arrow, [(x - 0.045, y), (x, y + 0.2), (x + 0.045, y), (x, y + 0.04)], 0.004, (0, 0, LY - 0.001), round=0))
-for k in range(-4, 5):
-    parts.append(cyl("dot", arrow, (k * 0.17, 0.6, LY), 0.018, 0.006, round=0, sides=12))
+    x, y = k * HALF * 0.25, 2.5 - abs(k) * 0.16
+    parts.append(slab("arrow", dark, [(x - 0.022, y), (x, y + 0.15), (x + 0.022, y), (x, y + 0.018)], 0.001, round=0))
+    parts.append(cyl("dot", dark, (x, 1.2, 0.0005), 0.01, 0.001, round=0, sides=16))
 for s in (-1, 1):
-    mid = (BACK + FRONT) / 2
-    parts += [box("trough", gutter, (s * 1.10, mid, 0.012), (0.26, BACK - FRONT, 0.024), round=0.005, steps=1),
-              box("lip", gutter, (s * 0.985, mid, 0.045), (0.028, BACK - FRONT, 0.07), round=0.01),
-              box("wall", rail, (s * 1.29, mid, 0.08), (0.13, BACK - FRONT, 0.17), round=0.04),
-              box("cap", trim, (s * 1.29, mid, 0.185), (0.06, BACK - FRONT, 0.05), round=0.02, steps=2),
-              ball("end", trim, (s * 1.29, FRONT, 0.19), size=0.055, detail=10)]
-parts.append(box("pit", gutter, (0, BACK + 0.2, 0.012), (2.7, 0.42, 0.024), round=0))
+    # A half-round gutter.
+    bm = bmesh.new()
+    rings = [[bm.verts.new((s * (HALF + GUTTER / 2) - math.cos(a) * GUTTER / 2, y, -math.sin(a) * 0.085)) for a in [i * math.pi / 14 for i in range(15)]] for y in (0, BACK)]
+    for a, b, c, d in zip(rings[0], rings[0][1:], rings[1][1:], rings[1]):
+        bm.faces.new((a, b, c, d))
+    me = bpy.data.meshes.new("gutter")
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new("gutter", me)
+    bpy.context.collection.objects.link(o)
+    me.materials.append(gutter)
+    me.shade_smooth()
+    parts.append(o)
+    parts += [box("floor", concrete, (s * (EDGE + SIDE) / 2, (0.0 + FAR) / 2, -0.5), (SIDE - EDGE, FAR, 1), round=0),
+              box("floor", concrete, (s * (1.995 + SIDE) / 2, NEAR / 2, -0.5), (SIDE - 1.995, -NEAR, 1), round=0),
+              # The pin deck's white sides and the wall around the pit.
+              box("cheek", white, (s * (EDGE + 0.05), END + 0.55, 0.3), (0.1, 1.9, 0.6), round=0.01, steps=2)]
+parts += [box("base", concrete, (0, (NEAR + FAR) / 2, -0.62), (2 * EDGE + 2, FAR - NEAR, 0.8), round=0),
+          box("pit", black, (0, BACK + 0.4, -0.15), (2 * EDGE, 0.8, 0.1), round=0), box("curtain", black, (0, BACK + 0.62, 0.35), (2 * EDGE, 0.04, 1.1), round=0),
+          box("mask", white, (0, END + 0.55, 0.8), (2 * EDGE + 0.2, 1.9, 0.4), round=0.012, steps=2), box("shade", black, (0, END + 0.56, 0.59), (2 * EDGE, 1.84, 0.03), round=0),
+          box("end", white, (0, BACK + 0.66, 0.495), (2 * EDGE + 0.2, 0.04, 1.0), round=0)]
 join("Lane", *parts)
 
-# ---- canopy over the pin deck ---- origin on the deck, under the middle of the back curtain
-navy, curtain, sun, coral, bulb = mat("Navy", INK, 0.5), mat("Curtain", "#17405e", 0.85), mat("Sun", YELLOW, 0.4), mat("Coral", CORAL, 0.4), glow("Bulb", "#fff0b0")
-parts = [box("back", curtain, (0, 0.04, 0.42), (2.7, 0.08, 0.84), round=0.02)]
-for k in range(13):
-    parts.append(cyl("fold", curtain, (-1.2 + k * 0.2, 0.0, 0.42), 0.05, 0.8, sides=10, round=0))
-for s in (-1, 1):
-    parts += [cyl("post", trim, (s * 1.42, 0, 0.62), 0.075, 1.24), ball("knob", coral, (s * 1.42, 0, 1.3), size=0.11, detail=16)]
-    parts += [cyl("band", coral, (s * 1.42, 0, z), 0.082, 0.09, sides=20, round=0) for z in (0.25, 0.55, 0.85)]
-
-
-def arch(x):
-    return 1.30 + 0.30 * math.cos(x / 1.36 * math.pi / 2)
-
-
-def board(name, m, outline, depth, y):
-    o = slab(name, m, outline, depth, round=0.02)
-    o.rotation_euler = (math.pi / 2, 0, 0)
-    o.location = (0, y, 0)
-    return bake(o)
-
-
-xs = [-1.36 + i * 2.72 / 24 for i in range(25)]
-parts.append(board("sign", coral, [(-1.36, 0.88), (1.36, 0.88)] + [(x, arch(x)) for x in reversed(xs)], 0.09, 0.03))
-parts.append(board("panel", navy, [(-1.2, 0.98), (1.2, 0.98)] + [(x * 1.2 / 1.36, arch(x) - 0.11) for x in reversed(xs)], 0.04, -0.04))
-star = [((0.22 if i % 2 == 0 else 0.10) * math.sin(i * math.pi / 5), 1.23 + (0.22 if i % 2 == 0 else 0.10) * math.cos(i * math.pi / 5)) for i in range(10)]
-parts.append(board("star", sun, star, 0.05, -0.07))
-for s in (-1, 1):
-    parts += [ball("dot", sun, (s * 0.46, -0.09, 1.23), (0.085, 0.03, 0.085), detail=14), ball("dot", trim, (s * 0.76, -0.09, 1.19), (0.065, 0.025, 0.065), detail=14), ball("dot", coral, (s * 0.99, -0.09, 1.15), (0.045, 0.02, 0.045), detail=14)]
-for i in range(19):
-    x = -1.30 + i * 2.6 / 18
-    parts.append(ball("bulb", bulb, (x, -0.075, arch(x) - 0.052), size=0.033, detail=8))
-for i in range(15):
-    parts.append(ball("bulb", bulb, (-1.19 + i * 0.17, -0.075, 0.93), size=0.028, detail=8))
-join("Canopy", *parts)
-
-# ---- ball return ---- origin on the deck, runs along the lane
-parts = [box("base", rail, (0, 0, 0.11), (0.36, 1.0, 0.22), round=0.07), box("stripe", trim, (0, 0, 0.15), (0.372, 0.9, 0.035), round=0.008)]
-for x in (-0.09, 0.09):
-    parts.append(tube("track", trim, [(x, -0.5, 0.30), (x, 0.2, 0.30)], 0.022))
-    parts += [cyl("strut", trim, (x, py, 0.25), 0.018, 0.1) for py in (-0.45, 0.15)]
-parts.append(ball("hood", coral, (0, 0.38, 0.26), (0.19, 0.20, 0.21), detail=18))
-parts.append(ball("mouth", ink, (0, 0.22, 0.30), (0.12, 0.06, 0.12), detail=14))
-for i, c in enumerate([CORAL, "#7b5cd6", "#3fae6a"]):
-    parts.append(ball("spare", mat(f"Spare{i}", c, 0.18), (0, -0.40 + i * 0.245, 0.405), size=0.12, detail=20))
-    parts += [ball("h", ink, (dx, -0.40 + i * 0.245 - 0.03, 0.517), (0.017, 0.017, 0.008), detail=8) for dx in (-0.03, 0.03)]
+# ---- ball return ---- origin on the floor, runs along the lane
+parts = [box("foot", steel, (0, 0, 0.02), (0.3, 1.0, 0.04), round=0.008, steps=2), box("stem", steel, (0, 0, 0.26), (0.12, 0.8, 0.46), round=0.01, steps=2),
+         box("tray", white, (0, 0, 0.52), (0.34, 1.2, 0.07), round=0.03)]
+parts += [tube("rail", steel, [(x, -0.56, 0.575), (x, 0.56, 0.575)], 0.011) for x in (-0.075, 0.075)]
+for i, c in enumerate(["#1b2433", "#34383d", "#4a201a"]):
+    parts.append(ball("spare", mat(f"Spare{i}", c, 0.08), (0, -0.4 + i * 0.235, 0.575 + 0.085), size=R, detail=36))
 join("Return", *parts)
 export()

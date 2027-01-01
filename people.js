@@ -6,7 +6,7 @@ import { clothes } from './play/clothes.js';
 const BODIES = ['man', 'woman'];
 const HAIRS = ['HairShort', 'HairCrop', 'HairSwept', 'HairCurly', 'HairBob', 'HairLong', 'HairTail']; // in the wardrobe's order, after Default. The last choice is a buzz cut.
 const HAIR_COLORS = ['#2b2523', '#6a4630', '#d9b679', '#8d3f33', '#8b8f94'];
-const SHIRTS = ['#2b57bd', '#c9482c']; // COLORS in draw.js, as cloth
+export const SHIRTS = ['#2b57bd', '#c9482c']; // COLORS in draw.js, as cloth
 const SKINS = [['light', 1.08, 1.04, 1.02], ['light', 1, 0.95, 0.9], ['light', 0.86, 0.75, 0.64], ['light', 0.66, 0.52, 0.42], ['dark', 1.35, 1.35, 1.35], ['dark', 0.95, 0.93, 0.95]];
 const DEFAULTS = [{ body: 0, hair: 0, color: 0, skin: 1 }, { body: 1, hair: 6, color: 1, skin: 2 }];
 const bodies = [], pictures = {}, looks = [{}, {}], made = new Map();
