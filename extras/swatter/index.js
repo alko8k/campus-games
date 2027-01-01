@@ -1,41 +1,30 @@
-import { stage, group, prop } from '../stage.js';
+import { stage, part, mix } from '../stage.js';
 import { rules, fly } from './rules.js';
 export const TITLE = 'Fly swatter';
 export const HOW = 'Point at a fly and flick to swat it. Gold flies score triple.';
-export const create = table => stage(table,rules,build,{from:[0,1.7,5.7],to:[0,1.7,0],top:'#428bc4',low:'#f7ffbb'});
-function build(root,color) {
-  const flies=[0,1,2].map(i=>{
-    const g=group(root), shell=i===2?'#ffb211':'#283249';
-    prop(g,'ball',shell,[0,0,0],[0.17,0.2,0.15]);
-    const wings=[-1,1].map(s=>{
-      prop(g,'ball','#fff7ec',[s*0.083,0.06,0.13],[0.084,0.092,0.065]);
-      prop(g,'ball','#191e34',[s*0.07,0.05,0.19],[0.036,0.046,0.027]);
-      for (let k=0;k<3;k++) prop(g,'box','#172339',[s*0.17,-k*0.07,0],[0.14,0.02,0.03]).rotation.z=s*(0.3-k*0.5);
-      return prop(g,'ball','#bff8ff',[s*0.2,0.15,-0.04],[0.19,0.09,0.05]);
-    });
-    return {g,wings};
+export const create = table => stage(table, rules, build, { focus: [0, 1.3, 0], reach: 1.6 });
+
+const WIDE = 0.3, EYE = [0, 1.6, 0.95];
+function build(root, color, me) {
+  const flies = [0, 1, 2].map(i => {
+    const g = part(root, 'Fly', i === 2 ? '#c79a3e' : '#23292e', 'Shell');
+    return { g, wings: [1, -1].map(s => { const w = part(g, 'Wing'); w.position.set(s * 0.006, 0.01, 0.012); w.scale.x = s; return w; }) };
   });
-  const swatter=group(root);
-  prop(swatter,'box',color,[0,-0.88,0],[0.07,1.1,0.06]);
-  for (const s of [-1,1]) {
-    prop(swatter,'box',color,[s*0.34,0,0],[0.05,0.73,0.05]);
-    prop(swatter,'box',color,[0,s*0.34,0],[0.67,0.05,0.05]);
-  }
-  for(let i=-2;i<=2;i++) {
-    prop(swatter,'box','#42526b',[i*0.12,0,0],[0.012,0.65,0.02]);
-    prop(swatter,'box','#42526b',[0,i*0.12,0],[0.65,0.012,0.02]);
-  }
-  return (p,t,[x,y])=>{
-    flies.forEach(({g,wings},i)=>{
-      const [a,b]=fly(i,t);
-      g.visible=t>=p.gone[i];
-      g.position.set(1.34*a,1.7+1.3*b,0);
-      g.rotation.z=0.26*Math.sin(4*t+i);
-      wings.forEach((w,j)=>w.rotation.z=(j?1:-1)*(0.5+0.32*Math.cos(55*t)));
+  part(me.hand, 'Swatter', color, 'Plastic');
+  me.look(...EYE);
+  return (p, t, [x, y]) => {
+    flies.forEach(({ g, wings }, i) => {
+      const [a, b] = fly(i, t), [c, d] = fly(i, t + 0.02);
+      g.visible = t >= p.gone[i];
+      g.position.set(a * WIDE, EYE[1] + b * WIDE, 0);
+      g.rotation.set(-0.25, 0, 0.5 * Math.max(-1, Math.min(1, (a - c) * 30)) + 0.1 * Math.sin(9 * t + i));
+      wings.forEach((w, j) => { w.rotation.z = (j ? -1 : 1) * (0.75 + 0.45 * Math.cos(70 * t)); });
     });
-    const slap=Math.max(0,(p.next-t)/0.4);
-    swatter.position.set(1.22*x,1.7+1.18*y,0.52-slap*0.35);
-    swatter.rotation.x=-0.6*slap;
-    return slap?'Recovering…':'Aim and flick • gold +3';
+    // The net lies on the line from the eye to the aim, and snaps forward onto the flies' plane in a swat.
+    const slap = Math.max(0, (p.next - t) / 0.4), hit = slap > 0.75 ? (1 - slap) * 4 : slap / 0.75, [u, f] = [0.78 - hit * 0.1, 0.35 + hit * 0.25];
+    const head = mix(EYE, [x * WIDE, EYE[1] + y * WIDE, 0], 0.86 + hit * 0.13), r = -0.5, size = Math.hypot(r, u, f) / 0.42;
+    const hand = [head[0] - r / size, head[1] - u / size, head[2] + f / size];
+    me.hold(hand, [r, u, f], [hand[0] * 0.5 + 0.26, EYE[1] - 0.58 + y * 0.1, 0.8]);
+    return slap ? 'Recovering…' : 'Aim and flick • gold +3';
   };
 }
