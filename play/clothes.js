@@ -55,5 +55,5 @@ export function clothes(p, look, team) {
   if (look.pin) piece(p.worn('spine_03'), GOLD, shape('star', () => {
     const star = new T.Shape(Array.from({ length: 10 }, (_, i) => new T.Vector2(Math.sin(i * Math.PI / 5), Math.cos(i * Math.PI / 5)).multiplyScalar(i % 2 ? 0.006 : 0.014)));
     return new T.ExtrudeGeometry(star, { depth: 0.003, bevelEnabled: false });
-  }), [0.075, 1.34, 0.135], [-0.15, 0.25, 0], 1);
+  }), [0.075, 1.34, 0.15], [-0.15, 0.25, 0], 1);
 }

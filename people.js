@@ -44,11 +44,18 @@ export function dress(side, look) {
 function material(name, settings) {
   const key = name + JSON.stringify(settings);
   if (!made.has(key)) {
-    const { map, bumps, color = '#ffffff', ...rest } = settings, m = new THREE.MeshStandardMaterial({ ...rest, map: picture(map), normalMap: picture(bumps) });
+    const { map, bumps, capped, color = '#ffffff', ...rest } = settings, m = new THREE.MeshStandardMaterial({ ...rest, map: picture(map), normalMap: picture(bumps) });
     if (Array.isArray(color)) m.color.setRGB(...color); else m.color.set(color);
     m.visible = !m.map || !!m.map.image;
     m.normalScale.setScalar(1.6);
     m.name = name;
+    if (capped) { // hair that would stick through a cap is left out, going by where it rests
+      m.customProgramCacheKey = () => 'capped';
+      m.onBeforeCompile = s => {
+        s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vRise;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRise = position.y + 0.1 * (0.046 - position.z);');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRise;').replace('#include <map_fragment>', 'if (vRise > 1.652) discard;\n#include <map_fragment>');
+      };
+    }
     made.set(key, m);
   }
   return made.get(key);
@@ -80,7 +87,7 @@ function figure(side) {
     Sleeves: outfit === 1 && cloth('sleeves', team),
     Jacket: outfit === 2 && cloth('jacket', '#23282d', 0.8), Under: outfit === 2 && cloth('jacket', team),
   };
-  for (const [i, h] of HAIRS.entries()) wear[h] = i === pick('hair') && material(h, { map: h.toLowerCase(), color: hairs, roughness: 0.72, ...cut });
+  for (const [i, h] of HAIRS.entries()) wear[h] = i === pick('hair') && material(h, { map: h.toLowerCase(), color: hairs, roughness: 0.72, capped: look.hat === 1 || look.hat === 2, ...cut });
   if (outfit) wear.Arms = null;
   for (const [name, o] of Object.entries(meshes)) {
     if (wear[name]) o.material = wear[name]; else { o.removeFromParent(); delete meshes[name]; }
