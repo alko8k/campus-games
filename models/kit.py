@@ -2,13 +2,34 @@
 
 Run one with Blender's Python (pip install bpy): python models/person.py
 Blender is Z up, and models face -Y. In the game that becomes Y up, facing +Z. One unit is one metre.
+
+The first word of a material's name picks its surface in the game (SURFACES in world.js), which adds a fine texture at real
+size and sets the roughness. Colour and metalness come from here. Anything may follow the word: Oak, Oak1, OakLegs.
+    Oak       timber, grain along the longer side of each face     OAK, OAK_DARK
+    Concrete  paving, courts, walls                                CONCRETE, GREY
+    Steel     painted metal; metal=0.6 or more for bare metal      STEEL, WHITE
+    Fabric    knitted or woven cloth, nets of cloth, mats          any
+    Leather   gloves, balls, wrapped grips                         any
+    Rubber    matt rubber, tyres, floor tiles                      RUBBER
+    Grass     lawn                                                 GRASS
+    Stone     rock, bark                                           GREY
+Any other name stays perfectly smooth, with the roughness given here: right for paint, plastic, glass, lines and lettering.
+For two shades of one thing, use Oak0 and Oak1: the last letter also moves the texture, so neighbours never match.
+BLUE and VERMILION are for the two players only. Everything else stays in the quiet colours below.
+
+models/sky.bin, the light in every scene, is "Blouberg Sunrise 2" by Greg Zaal, Poly Haven, CC0
+(https://polyhaven.com/a/blouberg_sunrise_2), made cooler and shrunk to 256 x 128 pixels of RGB9E5, bottom row first.
 """
 import math, os, random, sys
 import bpy, bmesh
 from mathutils import Vector
 
-YELLOW, CORAL, INK, WHITE = "#ffc53d", "#ff6f59", "#10243e", "#fbfaf5"
-SKIN, WOOD, DARKWOOD, GREEN, RED = "#f0c39c", "#d3a878", "#8a5a34", "#2c7a58", "#d63a32"
+CONCRETE, WHITE, OAK, STEEL = "#d6d7d4", "#efefec", "#cbb08a", "#2a2e33"
+OAK_DARK, RUBBER, GRASS, GREY, INK = "#8c7354", "#1e2124", "#66755a", "#8b9093", "#14171a"
+BLUE, VERMILION = "#1f5fe0", "#d9411e"  # side 0 and side 1
+SKIN = "#f0c39c"
+# The names from before, until every model has moved over.
+YELLOW, CORAL, WOOD, DARKWOOD, GREEN, RED = BLUE, VERMILION, OAK, OAK_DARK, GRASS, VERMILION
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 random.seed(7)
