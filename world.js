@@ -4,7 +4,7 @@ import { load as loadPeople, dress as put, person, point } from './people.js';
 export { THREE };
 export { person, eyes, point } from './people.js';
 
-const FILES = ['bay', 'pong', 'hoops', 'longboat', 'bowling', 'geese', 'wall', 'boxing', 'sword'];
+const FILES = ['bay', 'pong', 'hoops', 'longboat', 'bowling', 'geese', 'wall', 'boxing', 'sword', 'extras'];
 const models = {};
 let renderer, canvas, skyLight, ripples, lastSun, economy = false;
 
