@@ -60,3 +60,9 @@ the player. A win is worth 20 points and a loss costs 10, once both screens agre
 the same person count.
 
     supabase/test.sh    # checks the database in a throwaway local Postgres
+
+## Credits
+
+- People, skins, hair and clothes: MakeHuman (CC0). Sky: Poly Haven (CC0).
+- Canada goose: Microsoft Rocketbox (MIT, `models/geese-license.txt`).
+- Font: Geist (OFL, `fonts/geist-LICENSE.txt`).
