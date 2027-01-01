@@ -10,10 +10,10 @@ function build(root, color, me) {
   const board = part(root, 'Target', color), sight = part(root, 'Sight'), arrow = part(root, 'Arrow', color), way = new THREE.Vector3();
   part(me.hand, 'Bow', color);
   me.look(...EYE);
-  let last = null;
+  let last = null, from;
   const point = (x, y) => [x * WIDE, EYE[1] + y * WIDE, FAR];
-  function fly(from, to) {
-    arrow.position.set(...from);
+  function fly(at, to) {
+    arrow.position.set(...at);
     arrow.quaternion.setFromUnitVectors(AHEAD, way.set(...to).sub(arrow.position).normalize());
   }
   return (p, t, [x, y]) => {
@@ -24,8 +24,8 @@ function build(root, color, me) {
     me.hold(hand, [0.3 + kick * 0.1, 1, kick * 0.25], [0.36, 1.2, EYE[2] - 0.1]);
     const start = mix([hand[0], hand[1] + 0.07, hand[2]], point(x, y), 0.07);
     if (q) {
-      if (last !== q) Object.assign(last = q, { from: start });
-      const at = u => { const [c, d, e] = mix(q.from, point(q.x + q.drift * u, q.y), u); return [c, d + 0.5 * u * (1 - u), e]; }, u = (t - q.at) / flight;
+      if (last !== q) { last = q; from = start; }
+      const at = u => { const [c, d, e] = mix(from, point(q.x + q.drift * u, q.y), u); return [c, d + 0.5 * u * (1 - u), e]; }, u = (t - q.at) / flight;
       fly(at(u), at(u + 0.05));
     } else if (last && t < p.next) { // it stays in the straw until the next one is ready
       const [c, d] = target(last.at + flight), off = [last.x + last.drift - c, last.y - d];
