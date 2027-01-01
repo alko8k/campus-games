@@ -1,12 +1,13 @@
 import { newGame, roll, score, knock, hook, path, trick, PINS, FRAMES } from './bowling-rules.js';
 import { split, scoreboard, text, COLORS, INK } from './draw.js';
-import { THREE, newScene, bay, person, eyes, model, paint, point, render } from './world.js';
+import { THREE, newScene, bay, person, eyes, model, paint, render } from './world.js';
 
 export const TITLE = 'Bowling';
 export const HOW = 'Tilt to aim, raise or lower the tip to hook, then flick hard and straight. Only the pocket strikes.';
 
 // Metres. The lane runs towards -Z; HW is one rules unit across, END is the front pin (models/bowling.py matches).
-const HW = 0.9, LY = 0.08, END = 4.2, ROW = 0.26, R = 0.15, PH = 0.522;
+const HW = 0.8, END = 6, ROW = 0.21, R = 0.108, PH = 0.381, ARM = 0.56;
+const BALLS = ['#15295c', '#64201a']; // dark, polished versions of COLORS
 const clamp = (v) => Math.max(-1, Math.min(1, v));
 const unit = (v) => Math.max(0, Math.min(1, v));
 const ease = (v) => v * v * (3 - 2 * v);
@@ -15,9 +16,9 @@ const PATIENCE = 12; // seconds to bowl before the ball rolls off by itself
 const RELEASE = 0.34; // seconds of back swing and forward swing before the ball is on the lane
 const CHALLENGES = ['Start wide and hit a pin', 'Hook into the rack', 'Cross the centre line'];
 const LANES = [
-  { name: 'Maple lane', grip: 1, hue: '#f0c682', stripe: '#e2ae68' },
-  { name: 'Ice: gentle hook', grip: 0.58, hue: '#b5edff', stripe: '#96d2e7' },
-  { name: 'Ruby: strong hook', grip: 1.36, hue: '#e79995', stripe: '#ce7375' },
+  { name: 'Maple lane', grip: 1, hue: '#cbb08a', stripe: '#c4a87f' },
+  { name: 'Ice: gentle hook', grip: 0.58, hue: '#c9ced0', stripe: '#c0c6c9' },
+  { name: 'Ruby: strong hook', grip: 1.36, hue: '#a9775a', stripe: '#a06f53' },
 ];
 
 export function create(table) {
@@ -30,7 +31,7 @@ export function create(table) {
   function turn(now) {
     phase = 'aim'; since = now; ball = null; down = []; guides = []; earned = false;
     surface = LANES[g.frame % LANES.length];
-    paint(paint(lane, 'Maple', surface.hue), 'Maple2', surface.stripe);
+    paint(paint(lane, 'Oak0', surface.hue), 'Oak1', surface.stripe);
     side = g.turn; shown = [...g.standing];
     const first = PINS.find((_, i) => shown[i]);
     plan = first.x + (Math.random() - Math.random()) * 0.36 / (table.difficulty ?? 1);
@@ -71,22 +72,21 @@ export function create(table) {
     if (e.count > 6) table.shake();
   }
 
-  const scene = newScene({ focus: [0, 0, -2], reach: 4.6 });
-  bay(scene, { deck: false, sea: -0.6, firs: [[-5.4, -9, 0.8], [-8, -11, 1.1], [-3.6, -13, 0.7], [5, -9.5, 0.85], [8, -11, 0.75], [3.4, -14, 0.65]] });
+  const scene = newScene({ focus: [0, 0, -2.6], reach: 5.6 });
+  bay(scene, { deck: false, sea: -0.6 });
   const place = (part, px, py, pz) => { const o = model('bowling', part); o.position.set(px, py, pz); scene.add(o); return o; };
   const lane = place('Lane', 0, 0, 0);
-  place('Canopy', 0, 0, -(END + 1.3));
-  place('Return', -1.75, 0, -0.5);
+  lane.traverse((o) => { if (/^Oak/.test(o.material?.name)) { o.material = o.material.clone(); o.material.roughness = 0.3; } }); // varnished
+  place('Return', -1.75, 0, 0.6);
   const people = [0, 1].map(person);
   scene.add(...people.map((p) => p.root));
-  const balls = COLORS.map((c) => { const o = paint(model('bowling', 'Ball'), 'BallColor', c); scene.add(o); return o; });
+  const balls = BALLS.map((c) => { const o = paint(model('bowling', 'Ball'), 'BallColor', c); scene.add(o); return o; });
   // The ball in the bowler's hand: `carried` is what the rival sees, `inHand` is in the bowler's own view.
-  const ballOf = (s, parent) => { const o = paint(model('bowling', 'Ball'), 'BallColor', COLORS[s]); parent.add(o); return o; };
+  const ballOf = (s, parent) => { const o = paint(model('bowling', 'Ball'), 'BallColor', BALLS[s]); parent.add(o); return o; };
   const carried = people.map((p, s) => ballOf(s, p.root));
   const own = views.map((s) => {
-    const e = eyes(s, people[s]), inHand = ballOf(s, e.hand);
-    inHand.position.set(0, 0.12, 0);
-    inHand.scale.setScalar(0.6); // smaller than life up close, to leave the lane clear
+    const e = eyes(s, people[s]), inHand = ballOf(s, e.root);
+    inHand.userData.only = s;
     e.root.rotation.y = Math.PI;
     scene.add(e.root);
     return { ...e, s, inHand };
@@ -96,56 +96,57 @@ export function create(table) {
     const g3 = new THREE.Group(), m = model('bowling', 'Pin');
     m.position.y = -PH / 2; g3.add(m); scene.add(g3); return g3;
   });
-  const dotShape = new THREE.SphereGeometry(1, 16, 10), dotPaint = new THREE.MeshBasicMaterial({ toneMapped: false });
-  const haloPaint = new THREE.MeshBasicMaterial({ color: INK, side: THREE.BackSide });
-  const dots = Array.from({ length: 11 }, () => {
-    const d = new THREE.Mesh(dotShape, dotPaint), halo = new THREE.Mesh(dotShape, haloPaint);
-    halo.scale.setScalar(1.35); d.add(halo); scene.add(d); return d;
-  });
+  const dotShape = new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2), dotPaint = new THREE.MeshBasicMaterial({ toneMapped: false });
+  const dots = Array.from({ length: 11 }, () => { const d = new THREE.Mesh(dotShape, dotPaint); scene.add(d); return d; });
   const axis = new THREE.Vector3(), turnQ = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 
   // Where the ball is once rolling: q is 0 at release and 1 at the front pin, which it reaches at t0 + T as the rules expect.
   function rolling(q) {
     const u = path(ball.x0, ball.curve, q), off = unit((Math.abs(u) - 1) / 0.12);
     const z = mix(-0.25, -END, q);
-    return [mix(u * HW, Math.sign(u) * 1.1, off), LY + R - off * 0.055, z];
+    return [mix(u * HW, Math.sign(u) * (HW + 0.12), off), R - off * 0.085, z];
+  }
+
+  // The right arm swings from the shoulder: a is 0 hanging down and grows forwards. The ball lies in the open palm.
+  function hang(hand, ball, [x, y, z], a, twist) {
+    const c = Math.cos(a), n = Math.sin(a);
+    hand.position.set(x, y - c * ARM, z + n * ARM);
+    hand.rotation.set(0, 0, Math.PI / 2 - twist);
+    ball.position.set(x, y - c * (ARM + 0.03) + n * (R + 0.01), z + n * (ARM + 0.03) + c * (R + 0.01));
+    ball.rotation.x = -a;
   }
 
   function bowler(now) {
     const p = people[side], t = ball ? now - ball.t0 : 0, x = (ball ? ball.x0 : aimX()) * HW;
+    const back = ball ? ease(unit(t / (RELEASE * 0.55))) : 0, fore = ball ? ease(unit((t - RELEASE * 0.55) / (RELEASE * 0.45))) : 0, after = ball ? ease(unit((t - RELEASE) / 0.35)) : 0;
+    const rise = ball ? ease(unit((t - RELEASE - 0.5) / 0.6)) : 0, low = Math.max(back * 0.35, fore) * (1 - rise); // low: how far into the slide
     p.stand(now);
-    p.root.position.set(x - 0.36, LY, 0.45);
+    p.root.position.set(x - 0.2, 0, 0.45 + 0.35 * (1 - fore));
     p.root.rotation.y = Math.PI;
-    let a = 0.55 + clamp((hands[side][2] - 0.7) * 1.4) * 0.45, lean = 0.08;
-    if (ball) {
-      const back = ease(unit(t / (RELEASE * 0.6))), fore = ease(unit((t - RELEASE * 0.6) / (RELEASE * 0.4))), after = ease(unit((t - RELEASE) / 0.3));
-      a = mix(mix(mix(a, -1.25, back), 0.45, fore), 2.1, after);
-      lean = 0.08 + 0.24 * back;
-      p.footL.position.z += 0.2 * back; p.footR.position.z -= 0.22 * back;
-    }
-    p.body.rotation.x = lean;
-    p.head.position.z += lean * 0.55; p.head.position.y -= lean * 0.15;
-    p.left.position.set(0.48, 0.8 + (ball ? 0.12 : 0), 0.14);
-    p.left.rotation.z = -0.3;
-    // The right arm is a pendulum from the shoulder: 0 hangs down, positive is forward.
-    p.right.position.set(-0.36, 1.0 - Math.cos(a) * 0.42, Math.sin(a) * 0.5);
-    carried[side].position.set(-0.36, p.right.position.y - 0.13 * Math.cos(a), p.right.position.z + 0.13 * Math.sin(a));
-    point(p.right, hands[side]); // the hand follows the phone, and the arm carries it through the swing
-    p.right.rotation.x -= a;
+    const a = mix(mix(mix(1.05 + clamp((hands[side][2] - 0.7) * 1.4) * 0.15, -1.15, back), 0.15, fore), 2.3, after) * (1 - rise * 0.85);
+    // Down on the left knee, chest over it, the right leg sweeping behind.
+    const lean = 0.12 + 0.78 * low, hip = 0.93 - 0.3 * low;
+    p.body.position.set(0.02, hip, -0.05 - 0.12 * low);
+    p.body.rotation.set(lean, -0.25 * back * (1 - fore), 0, 'YXZ');
+    p.head.rotation.x = 0.12 - 0.1 * low;
+    p.footL.position.set(0.1 - 0.06 * low, 0.08, 0.06 + 0.3 * low);
+    p.footR.position.set(-0.1 + 0.3 * low, 0.08 + 0.05 * low, -0.04 - 0.62 * low); p.footR.rotation.x = 0.75 * low;
+    hang(p.right, carried[side], [-0.2, hip + Math.cos(lean) * 0.47, Math.sin(lean) * 0.47], a, (hands[side][1] - 0.5) * 0.9);
+    const held = carried[side].position; // the left hand steadies the ball, then swings out for balance
+    p.left.position.set(mix(held.x + R + 0.01, 0.62, back), mix(held.y - 0.02, hip + 0.3, back), mix(held.z - 0.04, 0.05 - 0.1 * low, back));
+    if (rise) p.left.position.lerp(axis.set(0.27, 0.8, 0.09), rise);
     p.face(phase === 'settle' && !down.length ? 'ouch' : 'smile');
     return a;
   }
 
   function waiting(now) {
-    const s = 1 - side, p = people[s], up = cheer && phase !== 'aim' ? ease(unit((now - since) / 0.25)) : 0;
+    const s = 1 - side, p = people[s], up = cheer && phase !== 'aim' ? ease(unit((now - since) / 0.25)) : 0, [r, u] = hands[s];
     p.stand(now);
-    p.root.position.set(1.6, up * Math.abs(Math.sin((now - since) * 9)) * 0.16, -4.3);
-    p.root.rotation.y = -0.45 - (1 - up) * 0.3;
-    for (const [h, k] of [[p.left, 1], [p.right, -1]]) {
-      h.position.x += k * 0.14 * up; h.position.y += 0.82 * up;
-      h.rotation.z = -k * up * (0.3 + Math.sin(now * 11) * 0.25);
-    }
-    if (!up) point(p.right, hands[s]);
+    p.root.position.set(1.5, up * Math.abs(Math.sin((now - since) * 8)) * 0.1, -4.5);
+    p.root.rotation.y = -0.4;
+    p.footL.rotation.y = 0.25; p.footR.rotation.y = -0.25;
+    p.left.position.set(mix(0.28, 0.34, up), mix(0.8, 1.85, up), 0.1);
+    p.right.position.set(mix(-0.26 - r * 0.15, -0.34, up), mix(0.95 + u * 0.15, 1.85, up), 0.28 * (1 - up) + 0.1);
     p.face('smile');
     return up;
   }
@@ -155,18 +156,18 @@ export function create(table) {
     const bowling = e.s === side, x = (ball ? ball.x0 : aimX()) * HW;
     e.inHand.visible = bowling && !free;
     if (bowling) {
-      e.root.position.set(x, LY, 0.45);
-      e.cam.position.set(mix(0, x - 0.75, k), mix(1.54, 1.67, k), mix(0.05, 1.05, k));
-      e.cam.lookAt(mix(x * 0.8, 0.2, k), mix(0.5, 0.55, k), -4.2);
-      const low = Math.min(a, 0.9); // the follow-through stays low, so your arm never hides the ball
-      e.hold([-0.27, 1.3 - Math.cos(low) * 0.38, 0.5 + Math.sin(low) * 0.45], hands[e.s]);
+      e.root.position.set(x, 0, 0.45);
+      e.cam.position.set(mix(0.04, x, k), mix(1.56, 1.35, k), mix(0.05, 3.3, k));
+      e.cam.lookAt(mix(x * 0.8, 0, k), mix(0.15, 0.25, k), -END);
+      hang(e.hand, e.inHand, [-0.17, 1.47, 0.12], Math.min(a, 1.5), (hands[side][1] - 0.5) * 0.9);
     } else {
-      e.root.position.set(1.65, LY, 3.7);
-      e.cam.position.set(-0.1, 1.57 + up * Math.abs(Math.sin((now - since) * 9)) * 0.08, 0);
-      e.cam.lookAt(mix(x * 0.35 - 0.9, 0.1, k), mix(0.55, 0.4, k), mix(-2.2, -4.4, k));
-      e.hold([-0.33, 1.2 + up * 0.35, 0.65], hands[e.s]);
+      e.root.position.set(1.65, 0, 3.9);
+      e.cam.position.set(-0.1, 1.6 + up * Math.abs(Math.sin((now - since) * 8)) * 0.06, 0);
+      e.cam.lookAt(mix(x * 0.35 - 0.75, 0, k), mix(0.75, 0.3, k), mix(-2.2, -END, k));
+      const [r, u] = hands[e.s];
+      e.hold([-0.3 - r * 0.15, 1.14 + u * 0.2 + up * 0.35, 0.52], [0, 1, 0]);
     }
-    e.cam.userData.fov = bowling ? 54 : mix(50, 36, k);
+    e.cam.userData.fov = bowling ? 50 : mix(50, 26, k);
   }
 
   function setPins(now) {
@@ -174,16 +175,16 @@ export function create(table) {
     pins.forEach((o, i) => {
       const p = PINS[i], f = fling[i];
       o.visible = shown[i];
-      o.position.set(p.x * HW, LY + PH / 2, -(END + p.row * ROW));
+      o.position.set(p.x * HW, PH / 2, -(END + p.row * ROW));
       o.quaternion.identity();
       if (!down.includes(i) || phase === 'aim') return;
       const t = now - since - p.row * ROW / speed; // set off when the ball gets there
       if (t <= 0) return;
       const slide = (1 - Math.exp(-3 * t)) / 3, tip = ease(unit(t / 0.38));
       const hop = t < 0.42 ? Math.sin(t / 0.42 * Math.PI) * f.hop : t < 0.64 ? Math.sin((t - 0.42) / 0.22 * Math.PI) * f.hop * 0.25 : 0;
-      o.position.x = Math.max(-1.15, Math.min(1.15, o.position.x + f.vx * slide));
+      o.position.x = Math.max(-0.95, Math.min(0.95, o.position.x + f.vx * slide));
       o.position.z += f.vz * slide * 1.4;
-      o.position.y = LY + mix(PH / 2, 0.088, tip) + hop;
+      o.position.y = mix(PH / 2, 0.061, tip) + hop * 0.6;
       axis.set(f.vz, 0, -f.vx).normalize();
       o.quaternion.setFromAxisAngle(axis, tip * (Math.PI / 2 + f.flips * Math.PI * 2));
       o.quaternion.premultiply(turnQ.setFromAxisAngle(UP, f.spin * slide));
@@ -233,7 +234,7 @@ export function create(table) {
       if (free) {
         // Drop from the hand onto the lane just after release.
         const at = rolling(q), drop = 1 - ease(unit((t - RELEASE) / 0.15));
-        at[1] += drop * 0.12;
+        at[1] += drop * 0.14;
         at[0] = mix(at[0], ball.x0 * HW, drop);
         b.position.set(...at);
         b.rotation.set((at[2] + 0.25) / R, 0, -ball.curve * q * 5, 'ZXY');
@@ -243,8 +244,8 @@ export function create(table) {
       dots.forEach((d, i) => {
         d.visible = phase === 'aim';
         const along = (i + 1) / dots.length;
-        d.position.set(path(aimX(), curve(), along) * HW, LY + 0.035, mix(-0.25, -END, along));
-        d.scale.setScalar(0.034 + 0.008 * Math.sin(now * 7 - i * 0.8));
+        d.position.set(path(aimX(), curve(), along) * HW, 0.004, mix(-0.25, -END, along));
+        d.scale.set(0.026, 1, 0.075 + 0.015 * Math.sin(now * 7 - i * 0.8));
       });
 
       // Each camera eases down the lane after the ball, and back for the next turn.
